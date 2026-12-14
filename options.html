@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Extension Menu</title>
+  <style>
+    :root {
+      --bg-color: #ffffff;
+      --text-color: #333333;
+      --border-color: #e0e0e0;
+      --accent-color: #0060df;
+      --hover-bg: #f0f0f4;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-color: #1c1b22;
+        --text-color: #fbfbfe;
+        --border-color: #38383d;
+        --accent-color: #00ddff;
+        --hover-bg: #2b2a33;
+      }
+    }
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      margin: 0;
+      padding: 16px;
+      width: 320px;
+      font-size: 15px;
+    }
+    h2 {
+      margin-top: 0;
+      font-size: 15px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--accent-color);
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+    }
+    .action-btn {
+      display: block;
+      width: 100%;
+      text-align: left;
+      background: none;
+      border: none;
+      color: var(--text-color);
+      padding: 10px;
+      font-size: 14px;
+      cursor: pointer;
+      border-radius: 4px;
+      margin-bottom: 4px;
+      transition: background 0.15s;
+    }
+    .action-btn:hover {
+      background-color: var(--hover-bg);
+    }
+    .settings-section {
+      margin-top: 20px;
+    }
+    .setting-row {
+      display: flex;
+      align-items: flex-start;
+      margin-bottom: 12px;
+      cursor: pointer;
+    }
+    .setting-row input[type="checkbox"] {
+      margin-top: 2px;
+      margin-right: 10px;
+      cursor: pointer;
+      accent-color: var(--accent-color);
+    }
+    .setting-text {
+      display: flex;
+      flex-direction: column;
+    }
+    .setting-title {
+      font-weight: 600;
+    }
+    .setting-desc {
+      font-size: 12px;
+      opacity: 0.75;
+      margin-top: 2px;
+      line-height: 1.3;
+    }
+    #save-status {
+      margin-top: 10px;
+      font-size: 12px;
+      font-weight: bold;
+      color: #28a745;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+  </style>
+</head>
+<body>
+  
+  <!-- QUICK ACTIONS MENU -->
+  <h2>Quick Actions</h2>
+  <button class="action-btn" id="btn-suspend-current">🌙 Suspend Current Tab(s)</button>
+  <button class="action-btn" id="btn-suspend-others">💤 Suspend Other Tabs</button>
+  <button class="action-btn" id="btn-suspend-left">⬅️ Suspend Tabs to Left</button>
+
+  <!-- CONFIGURATION -->
+  <div class="settings-section">
+    <h2>Extension Settings</h2>
+    
+    <label class="setting-row">
+      <input type="checkbox" id="opt-page-context">
+      <div class="setting-text">
+        <span class="setting-title">Enable Context Menu on Webpages</span>
+        <span class="setting-desc">Allows right-clicking anywhere on the page content to access the extension menu.</span>
+      </div>
+    </label>
+
+    <label class="setting-row">
+      <input type="checkbox" id="opt-focus-move">
+      <div class="setting-text">
+        <span class="setting-title">Switch to Target Window on Move</span>
+        <span class="setting-desc">Automatically bring the target window to the foreground after moving tabs into it.</span>
+      </div>
+    </label>
+
+    <label class="setting-row">
+      <input type="checkbox" id="opt-ignore-suspend">
+      <div class="setting-text">
+        <span class="setting-title">Ignore Pinned Tabs (Suspension)</span>
+        <span class="setting-desc">Prevents pinned tabs from being suspended during bulk actions.</span>
+      </div>
+    </label>
+
+    <label class="setting-row">
+      <input type="checkbox" id="opt-ignore-move">
+      <div class="setting-text">
+        <span class="setting-title">Ignore Pinned Tabs (Movement)</span>
+        <span class="setting-desc">Prevents pinned tabs from being relocated to other windows during bulk movement.</span>
+      </div>
+    </label>
+
+    <div id="save-status">Settings saved!</div>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>
