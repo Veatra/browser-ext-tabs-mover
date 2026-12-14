@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Native Tab Suspender & Mover",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "description": "A high-performance tab tool using native APIs. Suspend tabs, organize by domains, and easily move them between windows.",
   "browser_specific_settings": {
     "gecko": {
