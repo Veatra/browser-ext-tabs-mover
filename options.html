@@ -17,7 +17,6 @@
     }
 
     * { box-sizing: border-box; }
-    [hidden] { display: none !important; }
 
     body {
       /* Firefox measures the popup before assigning its viewport size. */
@@ -29,28 +28,8 @@
       font: 13px/1.35 system-ui, sans-serif;
     }
 
-    h1 { margin: 0; font-size: 15px; }
-    header, .pagination {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    header { margin-bottom: 7px; }
-
-    button {
-      color: inherit;
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      padding: 5px 8px;
-      font: inherit;
-      cursor: pointer;
-    }
-
-    button:hover:enabled, .setting:hover { background: var(--hover); }
-    button:disabled { opacity: .5; cursor: default; }
+    h1 { margin: 0 0 7px; font-size: 15px; }
+    .setting:hover { background: var(--hover); }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
     .settings-list {
@@ -77,53 +56,21 @@
     .status { color: var(--muted); margin: 7px 0 0; font-size: 12px; }
     .status:empty { margin: 0; }
 
-    .windows { display: grid; gap: 3px; list-style: none; margin: 0; padding: 0; }
-    .window {
-      width: 100%;
-      padding: 3px 8px;
-      text-align: left;
-      font-size: 12px;
-      font-weight: 600;
-    }
-    .loaded-tabs { list-style: none; margin: 0; padding: 0 8px 0 16px; }
-    .tab-title { padding: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .tab-title[aria-current="true"] { font-weight: 600; }
-    .pagination { margin-top: 5px; }
-    #window-range { color: var(--muted); font-size: 12px; text-align: center; }
   </style>
 </head>
 <body>
   <main>
-    <section id="settings" aria-labelledby="settings-heading">
-      <header>
-        <h1 id="settings-heading">Settings</h1>
-        <button id="show-windows">Window Overview</button>
-      </header>
-      <div class="settings-list">
-        <label class="setting">Show right-click menu on webpages<input type="checkbox" id="opt-page-context"></label>
-        <label class="setting">Follow moved tabs to the destination<input type="checkbox" id="opt-focus-move"></label>
-        <label class="setting">Skip pinned tabs when unloading<input type="checkbox" id="opt-ignore-suspend"></label>
-        <label class="setting">Skip pinned tabs when moving<input type="checkbox" id="opt-ignore-move"></label>
-        <label class="setting">Unload tabs after moving<input type="checkbox" id="opt-unload-move"></label>
-        <label class="setting">Show move feedback<input type="checkbox" id="opt-move-feedback"></label>
-        <label class="setting">Show Sort Tabs in the right-click menu<input type="checkbox" id="opt-sort-menu"></label>
-      </div>
-      <p class="status" id="save-status" role="status"></p>
-    </section>
-
-    <section id="window-overview" aria-labelledby="window-heading" hidden>
-      <header>
-        <h1 id="window-heading">Window Overview</h1>
-        <button id="back-to-settings">Settings</button>
-      </header>
-      <ul class="windows" id="window-list"></ul>
-      <nav class="pagination" id="pagination" aria-label="Window pages" hidden>
-        <button id="previous-page">Previous</button>
-        <span id="window-range" role="status"></span>
-        <button id="next-page">Next</button>
-      </nav>
-      <p class="status" id="window-status" role="status"></p>
-    </section>
+    <h1>Settings</h1>
+    <div class="settings-list">
+      <label class="setting">Show right-click menu on webpages<input type="checkbox" id="opt-page-context"></label>
+      <label class="setting">Follow moved tabs to the destination<input type="checkbox" id="opt-focus-move"></label>
+      <label class="setting">Skip pinned tabs when unloading<input type="checkbox" id="opt-ignore-suspend"></label>
+      <label class="setting">Skip pinned tabs when moving<input type="checkbox" id="opt-ignore-move"></label>
+      <label class="setting">Unload tabs after moving<input type="checkbox" id="opt-unload-move"></label>
+      <label class="setting">Show move feedback<input type="checkbox" id="opt-move-feedback"></label>
+      <label class="setting">Show Sort Tabs in the right-click menu<input type="checkbox" id="opt-sort-menu"></label>
+    </div>
+    <p class="status" id="save-status" role="status"></p>
   </main>
   <script src="settings.js"></script>
   <script src="options.js"></script>

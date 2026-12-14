@@ -68,29 +68,6 @@ async function suspend(action, anchor, settings) {
   await discardTabs(tabs, anchor, action === "suspend-current");
 }
 
-async function listWindows() {
-  const [windows, loadedTabs] = await Promise.all([
-    browser.windows.getAll({ windowTypes: ["normal", "popup"] }),
-    browser.tabs.query({ discarded: false })
-  ]);
-  const tabsByWindow = new Map();
-  for (const tab of loadedTabs) {
-    if (!tabsByWindow.has(tab.windowId)) tabsByWindow.set(tab.windowId, []);
-    tabsByWindow.get(tab.windowId).push(tab);
-  }
-  return windows.sort((a, b) => a.id - b.id).flatMap(window => {
-    const tabs = tabsByWindow.get(window.id);
-    return tabs ? [{
-      id: window.id,
-      focused: window.focused,
-      tabs: tabs.sort((a, b) => a.index - b.index).map(tab => ({
-        title: tabTitle(tab),
-        active: tab.active
-      }))
-    }] : [];
-  });
-}
-
 function tabTitle(tab) {
   return tab?.title?.trim() || tab?.url || "New tab";
 }
@@ -607,11 +584,4 @@ browser.commands.onCommand.addListener(async (command, tab) => {
   } catch (error) {
     logActionError(error);
   }
-});
-
-browser.runtime.onMessage.addListener((message, sender) => {
-  if (sender.url !== browser.runtime.getURL("options.html")) return undefined;
-  if (message.action === "list-windows") return listWindows();
-  if (message.action === "focus-window") return browser.windows.update(message.windowId, { focused: true });
-  return undefined;
 });
