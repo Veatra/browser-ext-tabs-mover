@@ -1,68 +1,97 @@
-/**
- * Handles both the Quick Actions Menu events and the persistent configuration settings.
- */
+const settingIds = {
+  "opt-page-context": "enablePageContextMenu",
+  "opt-focus-move": "focusTargetWindowOnMove",
+  "opt-ignore-suspend": "ignorePinnedSuspend",
+  "opt-ignore-move": "ignorePinnedMove",
+  "opt-unload-move": "unloadAfterMove",
+  "opt-move-feedback": "showMoveFeedback"
+};
+const fields = Object.entries(settingIds).map(([id, key]) => [document.getElementById(id), key]);
+const saveStatus = document.getElementById("save-status");
+const actionStatus = document.getElementById("action-status");
+const quickMenu = document.getElementById("quick-menu");
+const overview = document.getElementById("window-overview");
+const showWindows = document.getElementById("show-windows");
+const back = document.getElementById("back-to-menu");
+const windowStatus = document.getElementById("window-status");
+const windowList = document.getElementById("window-list");
 
-// UI Menu Buttons
-const btnSuspendCurrent = document.getElementById('btn-suspend-current');
-const btnSuspendOthers = document.getElementById('btn-suspend-others');
-const btnSuspendLeft = document.getElementById('btn-suspend-left');
-
-// Settings Elements
-const optPageContext = document.getElementById('opt-page-context');
-const optFocusMove = document.getElementById('opt-focus-move');
-const optIgnoreSuspend = document.getElementById('opt-ignore-suspend');
-const optIgnoreMove = document.getElementById('opt-ignore-move');
-const saveStatus = document.getElementById('save-status');
-
-// Load stored settings when UI initializes
-document.addEventListener('DOMContentLoaded', async () => {
-  const settings = await browser.storage.local.get({
-    enablePageContextMenu: false,
-    focusTargetWindowOnMove: true,
-    ignorePinnedSuspend: true,
-    ignorePinnedMove: true
-  });
-
-  optPageContext.checked = settings.enablePageContextMenu;
-  optFocusMove.checked = settings.focusTargetWindowOnMove;
-  optIgnoreSuspend.checked = settings.ignorePinnedSuspend;
-  optIgnoreMove.checked = settings.ignorePinnedMove;
-});
-
-// Generic function to save settings and flash confirmation
-async function saveSettings() {
-  await browser.storage.local.set({
-    enablePageContextMenu: optPageContext.checked,
-    focusTargetWindowOnMove: optFocusMove.checked,
-    ignorePinnedSuspend: optIgnoreSuspend.checked,
-    ignorePinnedMove: optIgnoreMove.checked
-  });
-
-  // Brief flash to confirm save visually
-  saveStatus.style.opacity = '1';
-  setTimeout(() => {
-    saveStatus.style.opacity = '0';
-  }, 1500);
+async function initializeSettings() {
+  for (const [field] of fields) field.disabled = true;
+  try {
+    const settings = await browser.storage.local.get(DEFAULT_SETTINGS);
+    for (const [field, key] of fields) {
+      field.checked = settings[key];
+      field.disabled = false;
+      field.addEventListener("change", async () => {
+        try {
+          await browser.storage.local.set({ [key]: field.checked });
+          saveStatus.textContent = "Settings saved.";
+        } catch {
+          saveStatus.textContent = "Could not save this setting.";
+        }
+        saveStatus.style.opacity = "1";
+      });
+    }
+  } catch {
+    saveStatus.textContent = "Could not load settings.";
+    saveStatus.style.opacity = "1";
+  }
 }
 
-// Attach Configuration Listeners
-optPageContext.addEventListener('change', saveSettings);
-optFocusMove.addEventListener('change', saveSettings);
-optIgnoreSuspend.addEventListener('change', saveSettings);
-optIgnoreMove.addEventListener('change', saveSettings);
+for (const button of document.querySelectorAll("[data-action]")) {
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      const [tab] = await browser.tabs.query({ currentWindow: true, active: true });
+      if (!tab) throw new Error("Missing active tab");
+      await browser.runtime.sendMessage({ action: button.dataset.action, tabId: tab.id });
+      window.close();
+    } catch {
+      actionStatus.textContent = "Could not run the tab action.";
+      button.disabled = false;
+    }
+  });
+}
 
-// Attach Action Menu Dispatchers (sends messages to background.js)
-btnSuspendCurrent.addEventListener('click', () => {
-  browser.runtime.sendMessage({ command: "menu-suspend-current" });
-  window.close(); // Closes the popup immediately
+showWindows.addEventListener("click", async () => {
+  quickMenu.hidden = true;
+  overview.hidden = false;
+  back.focus();
+  windowList.replaceChildren();
+  windowStatus.textContent = "Loading windows…";
+  try {
+    const windows = await browser.runtime.sendMessage({ action: "list-windows" });
+    windowStatus.textContent = `${windows.length} ${windows.length === 1 ? "window" : "windows"}`;
+    const rows = windows.map(windowInfo => {
+      const row = document.createElement("li");
+      const button = document.createElement("button");
+      button.className = "action-btn";
+      const label = document.createElement("span");
+      label.className = "window-label";
+      label.textContent = `Window ${windowInfo.id}${windowInfo.focused ? " · Current window" : ""}`;
+      button.append(label, windowInfo.title);
+      button.addEventListener("click", async () => {
+        try {
+          await browser.runtime.sendMessage({ action: "focus-window", windowId: windowInfo.id });
+          window.close();
+        } catch {
+          windowStatus.textContent = "Could not switch windows. Reopen the overview to refresh it.";
+        }
+      });
+      row.append(button);
+      return row;
+    });
+    windowList.replaceChildren(...rows);
+  } catch {
+    windowStatus.textContent = "Could not load the window list.";
+  }
 });
 
-btnSuspendOthers.addEventListener('click', () => {
-  browser.runtime.sendMessage({ command: "menu-suspend-others" });
-  window.close();
+back.addEventListener("click", () => {
+  overview.hidden = true;
+  quickMenu.hidden = false;
+  showWindows.focus();
 });
 
-btnSuspendLeft.addEventListener('click', () => {
-  browser.runtime.sendMessage({ command: "menu-suspend-left" });
-  window.close();
-});
+void initializeSettings();

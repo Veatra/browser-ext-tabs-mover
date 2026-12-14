@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Native Tab Suspender & Mover",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "A high-performance tab tool using native APIs. Suspend tabs, organize by domains, and easily move them between windows.",
   "browser_specific_settings": {
     "gecko": {
@@ -11,14 +11,22 @@
   "permissions": [
     "menus",
     "tabs",
-    "storage"
+    "storage",
+    "notifications"
   ],
   "action": {
-    "default_title": "Extension Menu & Options",
-    "default_popup": "options.html"
+    "default_title": "Native Tab Suspender & Mover",
+    "default_popup": "options.html",
+    "default_icon": {
+      "16": "icons/tab-mover-16.png",
+      "32": "icons/tab-mover-32.png",
+      "48": "icons/tab-mover-48.png",
+      "96": "icons/tab-mover-96.png"
+    }
   },
   "background": {
     "scripts": [
+      "settings.js",
       "background.js"
     ]
   },
@@ -27,7 +35,7 @@
       "suggested_key": {
         "default": "Alt+Shift+Q"
       },
-      "description": "Suspend the current active tab(s)"
+      "description": "Suspend the active tab or selected tabs"
     },
     "suspend-other-tabs": {
       "suggested_key": {
@@ -45,13 +53,19 @@
       "suggested_key": {
         "default": "Alt+Shift+A"
       },
-      "description": "Move window tabs (or highlighted tabs) to the previously created window"
+      "description": "Move the active tab or selection to the previous window"
     },
     "move-tabs-next-window": {
       "suggested_key": {
         "default": "Alt+Shift+D"
       },
-      "description": "Move window tabs (or highlighted tabs) to the next created window"
+      "description": "Move the active tab or selection to the next window"
     }
+  },
+  "icons": {
+    "16": "icons/tab-mover-16.png",
+    "32": "icons/tab-mover-32.png",
+    "48": "icons/tab-mover-48.png",
+    "96": "icons/tab-mover-96.png"
   }
 }
