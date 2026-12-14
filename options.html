@@ -1,198 +1,139 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Extension Menu</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tab Mover</title>
   <style>
     :root {
-      --bg-color: #ffffff;
-      --text-color: #333333;
-      --border-color: #e0e0e0;
-      --accent-color: #0060df;
-      --hover-bg: #f0f0f4;
+      color-scheme: light dark;
+      --surface: light-dark(#f7f8fa, #20232a);
+      --card: light-dark(#fff, #282c34);
+      --text: light-dark(#20252d, #f1f3f6);
+      --muted: light-dark(#565f6d, #aeb8c7);
+      --line: light-dark(#dce1e8, #444b57);
+      --accent: light-dark(#3e5b7d, #a9c5e5);
+      --hover: light-dark(#eaf0f6, #343d49);
     }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg-color: #1c1b22;
-        --text-color: #fbfbfe;
-        --border-color: #38383d;
-        --accent-color: #00ddff;
-        --hover-bg: #2b2a33;
-      }
-    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
     body {
-      background-color: var(--bg-color);
-      color: var(--text-color);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      width: 336px;
+      max-width: 100vw;
       margin: 0;
-      padding: 16px;
-      box-sizing: border-box;
-      width: 352px;
-      min-height: 190px;
-      overflow-wrap: anywhere;
-      font-size: 15px;
+      padding: 14px;
+      background: var(--surface);
+      color: var(--text);
+      font: 13px/1.35 system-ui, sans-serif;
     }
-    h2 {
-      margin-top: 0;
-      font-size: 15px;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      color: var(--accent-color);
-      border-bottom: 1px solid var(--border-color);
-      padding-bottom: 6px;
-      margin-bottom: 10px;
+
+    h1 { margin: 0; font-size: 16px; }
+    header, .pagination {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
     }
-    .action-btn {
-      display: block;
+
+    header { margin-bottom: 10px; }
+
+    button {
+      color: inherit;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    button:hover:enabled, .setting:hover { background: var(--hover); }
+    button:disabled { opacity: .5; cursor: default; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .settings-list {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+
+    .setting {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px;
+      min-height: 34px;
+      padding: 6px 9px;
+      cursor: pointer;
+    }
+
+    .setting:first-child { border-radius: 7px 7px 0 0; }
+    .setting:last-child { border-radius: 0 0 7px 7px; }
+    .setting + .setting { border-top: 1px solid var(--line); }
+    input { margin: 0; accent-color: var(--accent); }
+
+    .status { color: var(--muted); margin: 7px 0 0; font-size: 12px; }
+    .status:empty { margin: 0; }
+
+    .windows { display: grid; gap: 5px; list-style: none; margin: 0; padding: 0; }
+    .window {
+      display: grid;
       width: 100%;
+      gap: 1px;
+      padding: 4px 8px;
       text-align: left;
-      background: none;
-      border: none;
-      color: var(--text-color);
-      padding: 10px;
-      font-size: 14px;
-      cursor: pointer;
-      border-radius: 4px;
-      margin-bottom: 4px;
-      transition: background 0.15s;
     }
-    .action-btn:focus-visible {
-      outline: 2px solid var(--accent-color);
-    }
-    .action-btn:hover {
-      background-color: var(--hover-bg);
-    }
-    .settings-section {
-      margin-top: 20px;
-    }
-    .setting-row {
-      display: flex;
-      align-items: flex-start;
-      margin-bottom: 12px;
-      cursor: pointer;
-    }
-    .setting-row input[type="checkbox"] {
-      margin-top: 2px;
-      margin-right: 10px;
-      cursor: pointer;
-      accent-color: var(--accent-color);
-    }
-    .setting-text {
-      display: flex;
-      flex-direction: column;
-    }
-    .setting-title {
-      font-weight: 600;
-    }
-    .setting-desc {
-      font-size: 12px;
-      opacity: 0.75;
-      margin-top: 2px;
-      line-height: 1.3;
-    }
-    #window-list {
-      list-style: none;
-      padding: 2px;
-      margin: 0;
-      max-height: 320px;
-      overflow-y: auto;
-    }
-    #window-list li + li {
-      border-top: 1px solid var(--border-color);
-    }
-    #window-list .window-label {
-      display: block;
-      opacity: 0.75;
-      font-size: 12px;
-      margin-bottom: 3px;
-    }
-    #save-status {
-      margin-top: 10px;
-      font-size: 12px;
-      font-weight: bold;
-      color: #28a745;
-      opacity: 0;
-      transition: opacity 0.3s;
+    .window-label { color: var(--muted); font-size: 11px; }
+    .tab-title { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pagination { margin-top: 8px; }
+    #window-range { color: var(--muted); font-size: 12px; text-align: center; }
+
+    @media (max-width: 310px), (max-height: 340px) {
+      body { padding: 8px; }
+      h1 { font-size: 14px; }
+      header { margin-bottom: 6px; }
+      .windows { gap: 3px; }
+      .window { gap: 0; padding: 3px 7px; font-size: 12px; }
+      .pagination { margin-top: 5px; }
+      .setting { min-height: 30px; padding: 4px 7px; }
     }
   </style>
 </head>
 <body>
-
-  <main id="quick-menu">
-    <h2>Quick Actions</h2>
-    <button class="action-btn" data-action="suspend-current">Suspend Active Tab or Selected Tabs</button>
-    <button class="action-btn" data-action="suspend-others">Suspend Other Tabs in This Window</button>
-    <button class="action-btn" data-action="suspend-left">Suspend Tabs to the Left</button>
-
-    <button class="action-btn" id="show-windows">Window Overview</button>
-
-    <details class="settings-section">
-      <summary>Extension Settings</summary>
-      <div class="settings-section">
-
-        <label class="setting-row">
-          <input type="checkbox" id="opt-page-context">
-          <div class="setting-text">
-            <span class="setting-title">Enable Context Menu on Webpages</span>
-            <span class="setting-desc">Allows right-clicking anywhere on the page content to access the extension menu.</span>
-          </div>
-        </label>
-
-        <label class="setting-row">
-          <input type="checkbox" id="opt-focus-move">
-          <div class="setting-text">
-            <span class="setting-title">Follow Moved Tabs to the Destination Window</span>
-            <span class="setting-desc">Automatically bring the target window to the foreground after moving tabs into it.</span>
-          </div>
-        </label>
-
-        <label class="setting-row">
-          <input type="checkbox" id="opt-ignore-suspend">
-          <div class="setting-text">
-            <span class="setting-title">Ignore Pinned Tabs (Suspension)</span>
-            <span class="setting-desc">Prevents pinned tabs from being suspended during bulk actions.</span>
-          </div>
-        </label>
-
-        <label class="setting-row">
-          <input type="checkbox" id="opt-ignore-move">
-          <div class="setting-text">
-            <span class="setting-title">Ignore Pinned Tabs (Movement)</span>
-            <span class="setting-desc">Prevents pinned tabs from being relocated to other windows during bulk movement.</span>
-          </div>
-        </label>
-
-        <label class="setting-row">
-          <input type="checkbox" id="opt-unload-move">
-          <span class="setting-text">
-            <span class="setting-title">Unload Tabs After Moving Them</span>
-            <span class="setting-desc">Unload moved tabs when Firefox allows it.</span>
-          </span>
-        </label>
-
-        <label class="setting-row">
-          <input type="checkbox" id="opt-move-feedback">
-          <span class="setting-text">
-            <span class="setting-title">Show Move Feedback</span>
-            <span class="setting-desc">Show a notification with moved and skipped counts.</span>
-          </span>
-        </label>
-
-        <div id="save-status" role="status"></div>
+  <main>
+    <section id="settings" aria-labelledby="settings-heading">
+      <header>
+        <h1 id="settings-heading">Settings</h1>
+        <button id="show-windows">Window Overview</button>
+      </header>
+      <div class="settings-list">
+        <label class="setting">Show right-click menu on webpages<input type="checkbox" id="opt-page-context"></label>
+        <label class="setting">Follow moved tabs to the destination<input type="checkbox" id="opt-focus-move"></label>
+        <label class="setting">Skip pinned tabs when unloading<input type="checkbox" id="opt-ignore-suspend"></label>
+        <label class="setting">Skip pinned tabs when moving<input type="checkbox" id="opt-ignore-move"></label>
+        <label class="setting">Unload tabs after moving<input type="checkbox" id="opt-unload-move"></label>
+        <label class="setting">Show move feedback<input type="checkbox" id="opt-move-feedback"></label>
+        <label class="setting">Show Sort Tabs in the right-click menu<input type="checkbox" id="opt-sort-menu"></label>
       </div>
+      <p class="status" id="save-status" role="status"></p>
+    </section>
 
-    </details>
-    <div id="action-status" role="status"></div>
+    <section id="window-overview" aria-labelledby="window-heading" hidden>
+      <header>
+        <h1 id="window-heading">Window Overview</h1>
+        <button id="back-to-settings">Settings</button>
+      </header>
+      <ul class="windows" id="window-list"></ul>
+      <nav class="pagination" id="pagination" aria-label="Window pages" hidden>
+        <button id="previous-page">Previous</button>
+        <span id="window-range" role="status"></span>
+        <button id="next-page">Next</button>
+      </nav>
+      <p class="status" id="window-status" role="status"></p>
+    </section>
   </main>
-
-  <section id="window-overview" aria-labelledby="window-heading" hidden>
-    <h2 id="window-heading">Window Overview</h2>
-    <button class="action-btn" id="back-to-menu">Back to Quick Actions</button>
-    <p id="window-status" role="status"></p>
-    <ul id="window-list"></ul>
-  </section>
-
   <script src="settings.js"></script>
   <script src="options.js"></script>
 </body>

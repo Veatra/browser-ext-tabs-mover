@@ -4,5 +4,6 @@ const DEFAULT_SETTINGS = {
   ignorePinnedSuspend: true,
   ignorePinnedMove: true,
   unloadAfterMove: false,
-  showMoveFeedback: false
+  showMoveFeedback: false,
+  showSortMenu: true
 };

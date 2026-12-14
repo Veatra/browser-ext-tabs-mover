@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Native Tab Suspender & Mover",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "A high-performance tab tool using native APIs. Suspend tabs, organize by domains, and easily move them between windows.",
   "browser_specific_settings": {
     "gecko": {
@@ -35,19 +35,19 @@
       "suggested_key": {
         "default": "Alt+Shift+Q"
       },
-      "description": "Suspend the active tab or selected tabs"
+      "description": "Unload the active tab or selected tabs"
     },
     "suspend-other-tabs": {
       "suggested_key": {
         "default": "Alt+Shift+W"
       },
-      "description": "Suspend all other tabs in this window"
+      "description": "Unload all other tabs in this window"
     },
     "_execute_action": {
       "suggested_key": {
         "default": "Alt+Shift+M"
       },
-      "description": "Open Extension Quick Menu"
+      "description": "Open Tab Mover Settings"
     },
     "move-tabs-prev-window": {
       "suggested_key": {
