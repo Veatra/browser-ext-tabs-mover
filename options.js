@@ -19,9 +19,9 @@ const pagination = document.getElementById("pagination");
 const previousPage = document.getElementById("previous-page");
 const nextPage = document.getElementById("next-page");
 const windowRange = document.getElementById("window-range");
-const PAGE_SIZE = 5;
+const PAGE_ROWS = 8;
 
-let windows = [];
+let pages = [];
 let page = 0;
 let overviewRequest = 0;
 
@@ -51,20 +51,36 @@ async function initializeSettings() {
   }
 }
 
+function paginateWindows(windows) {
+  const result = [];
+  let groups = [];
+  let remaining = PAGE_ROWS;
+  for (const [index, windowInfo] of windows.entries()) {
+    let offset = 0;
+    while (offset < windowInfo.tabs.length) {
+      // Each group needs room for its window heading and at least one tab.
+      if (remaining < 2) {
+        result.push(groups);
+        groups = [];
+        remaining = PAGE_ROWS;
+      }
+      const tabs = windowInfo.tabs.slice(offset, offset + remaining - 1);
+      groups.push({ windowInfo, number: index + 1, tabs });
+      offset += tabs.length;
+      remaining -= tabs.length + 1;
+    }
+  }
+  if (groups.length) result.push(groups);
+  return result;
+}
+
 function renderWindowPage() {
-  const offset = page * PAGE_SIZE;
-  const rows = windows.slice(offset, offset + PAGE_SIZE).map((windowInfo, index) => {
-    const row = document.createElement("li");
+  const groups = pages[page].map(({ windowInfo, number, tabs }) => {
+    const group = document.createElement("li");
     const button = document.createElement("button");
     button.className = "window";
-    const label = document.createElement("span");
-    label.className = "window-label";
-    label.textContent = windowInfo.focused ? "Current window" : `Window ${offset + index + 1}`;
-    const title = document.createElement("span");
-    title.className = "tab-title";
-    title.textContent = windowInfo.title;
-    title.title = windowInfo.title;
-    button.append(label, title);
+    const label = windowInfo.focused ? "Current window" : `Window ${number}`;
+    button.textContent = `${label} · ${windowInfo.tabs.length} loaded`;
     button.addEventListener("click", async () => {
       try {
         await browser.runtime.sendMessage({ action: "focus-window", windowId: windowInfo.id });
@@ -73,15 +89,26 @@ function renderWindowPage() {
         windowStatus.textContent = "That window could not be opened.";
       }
     });
-    row.append(button);
-    return row;
+
+    const list = document.createElement("ul");
+    list.className = "loaded-tabs";
+    for (const tab of tabs) {
+      const row = document.createElement("li");
+      row.className = "tab-title";
+      row.textContent = tab.title;
+      row.title = tab.title;
+      if (tab.active) row.setAttribute("aria-current", "true");
+      list.append(row);
+    }
+    group.append(button, list);
+    return group;
   });
 
-  windowList.replaceChildren(...rows);
-  pagination.hidden = windows.length <= PAGE_SIZE;
+  windowList.replaceChildren(...groups);
+  pagination.hidden = pages.length <= 1;
   previousPage.disabled = page === 0;
-  nextPage.disabled = offset + PAGE_SIZE >= windows.length;
-  windowRange.textContent = `${offset + 1}–${offset + rows.length} of ${windows.length}`;
+  nextPage.disabled = page === pages.length - 1;
+  windowRange.textContent = `Page ${page + 1} of ${pages.length}`;
 }
 
 showWindows.addEventListener("click", async () => {
@@ -95,10 +122,10 @@ showWindows.addEventListener("click", async () => {
   try {
     const result = await browser.runtime.sendMessage({ action: "list-windows" });
     if (request !== overviewRequest) return;
-    windows = result;
+    pages = paginateWindows(result);
     page = 0;
-    windowStatus.textContent = windows.length ? "" : "No windows with active tabs.";
-    if (windows.length) renderWindowPage();
+    windowStatus.textContent = pages.length ? "" : "No windows with loaded tabs.";
+    if (pages.length) renderWindowPage();
   } catch {
     if (request === overviewRequest) windowStatus.textContent = "Could not load the window list.";
   }

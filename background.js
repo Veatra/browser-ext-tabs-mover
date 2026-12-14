@@ -69,17 +69,24 @@ async function suspend(action, anchor, settings) {
 }
 
 async function listWindows() {
-  const [windows, activeTabs] = await Promise.all([
+  const [windows, loadedTabs] = await Promise.all([
     browser.windows.getAll({ windowTypes: ["normal", "popup"] }),
-    browser.tabs.query({ active: true })
+    browser.tabs.query({ discarded: false })
   ]);
-  const activeByWindow = new Map(activeTabs.map(tab => [tab.windowId, tab]));
+  const tabsByWindow = new Map();
+  for (const tab of loadedTabs) {
+    if (!tabsByWindow.has(tab.windowId)) tabsByWindow.set(tab.windowId, []);
+    tabsByWindow.get(tab.windowId).push(tab);
+  }
   return windows.sort((a, b) => a.id - b.id).flatMap(window => {
-    const tab = activeByWindow.get(window.id);
-    return tab ? [{
+    const tabs = tabsByWindow.get(window.id);
+    return tabs ? [{
       id: window.id,
-      title: tabTitle(tab),
-      focused: window.focused
+      focused: window.focused,
+      tabs: tabs.sort((a, b) => a.index - b.index).map(tab => ({
+        title: tabTitle(tab),
+        active: tab.active
+      }))
     }] : [];
   });
 }
