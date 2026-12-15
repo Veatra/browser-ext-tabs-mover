@@ -28,9 +28,19 @@ async function bookmarkBase(settings, createDefault = false) {
   return folder.id;
 }
 
+async function existingBookmarkTargets(base, children, settings) {
+  // A selected parent with no subfolders can itself receive bookmarks.
+  if (!children.length && settings.bookmarkUseParent && settings.bookmarkParentId === base) {
+    return bookmarkFolders(await browser.bookmarks.get(base));
+  }
+  return children;
+}
+
 async function listBookmarkFolders(settings) {
   const base = await bookmarkBase(settings);
-  return base ? bookmarkFolders(await browser.bookmarks.getChildren(base)) : [];
+  if (!base) return [];
+  const children = bookmarkFolders(await browser.bookmarks.getChildren(base));
+  return existingBookmarkTargets(base, children, settings);
 }
 
 function bookmarkDate(format, date = new Date()) {
@@ -47,14 +57,20 @@ async function archiveTabs(tabs, request, settings) {
   if (!settings.bookmarkMovesEnabled) return { moved: 0, reasons: ["Bookmark moves are disabled."] };
   let parentId;
   let children = [];
+  let fixed;
   try {
     parentId = await bookmarkBase(settings, request.mode !== "folder");
-    if (parentId) children = bookmarkFolders(await browser.bookmarks.getChildren(parentId));
+    if (parentId) {
+      children = bookmarkFolders(await browser.bookmarks.getChildren(parentId));
+      if (request.mode === "folder") {
+        const targets = await existingBookmarkTargets(parentId, children, settings);
+        fixed = targets.find(folder => folder.id === request.folderId);
+      }
+    }
   } catch {
     return { moved: 0, reasons: ["The bookmark parent is unavailable. Check your settings."] };
   }
 
-  const fixed = children.find(folder => folder.id === request.folderId);
   if (request.mode === "folder" && !fixed) {
     return { moved: 0, reasons: ["The bookmark folder is no longer available."] };
   }

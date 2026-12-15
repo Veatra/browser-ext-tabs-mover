@@ -106,7 +106,7 @@ function openTool(view, incognito, query = {}) {
   const sizes = {
     nicknames: [490, 460],
     ignored: [470, 380],
-    duplicates: [680, 620],
+    duplicates: [820, 690],
     sort: [310, 460],
     bookmarks: [360, 370],
     confirm: [380, 260]

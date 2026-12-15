@@ -20,7 +20,7 @@
 
     body {
       /* Firefox measures the popup before assigning its viewport size. */
-      width: 312px;
+      width: 480px;
       margin: 0;
       padding: 10px;
       background: var(--surface);
@@ -31,7 +31,7 @@
     h1 { margin: 0 0 7px; font-size: 15px; }
     .tools {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 5px;
       margin-bottom: 10px;
     }
@@ -57,6 +57,11 @@
       border-radius: 8px;
     }
 
+    .basic-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .basic-settings .setting { border: 0; border-radius: 0; min-height: 36px; }
+    .basic-settings .setting:nth-child(even) { border-left: 1px solid var(--line); }
+    .basic-settings .setting:nth-child(n + 3) { border-top: 1px solid var(--line); }
+
     .setting {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
@@ -75,10 +80,17 @@
     .status { color: var(--muted); margin: 7px 0 0; font-size: 12px; }
     .status:empty { margin: 0; }
 
-    details { margin-top: 6px; }
+    .advanced-settings {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      align-items: start;
+      gap: 6px;
+      margin-top: 6px;
+    }
     summary { padding: 5px 8px; border-radius: 7px; font-weight: 600; }
     details .setting { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    details input[type="checkbox"] { justify-self: end; }
+    details .setting:has(input[type="checkbox"]) { grid-template-columns: minmax(0, 1fr) auto; }
+    .bulk-settings .setting { grid-template-columns: minmax(0, 1fr); gap: 4px; }
     .hint { margin: 4px 8px 7px; color: var(--muted); font-size: 12px; }
   </style>
 </head>
@@ -92,7 +104,7 @@
     </div>
     <p class="status" id="undo-status" role="status"></p>
     <h1>Settings</h1>
-    <div class="settings-list">
+    <div class="settings-list basic-settings">
       <label class="setting">Show right-click menu on webpages<input type="checkbox" id="opt-page-context"></label>
       <label class="setting">Follow moved tabs to the destination<input type="checkbox" id="opt-focus-move"></label>
       <label class="setting">Skip pinned tabs when unloading<input type="checkbox" id="opt-ignore-suspend"></label>
@@ -102,31 +114,34 @@
       <label class="setting">Show Sort Tabs in the right-click menu<input type="checkbox" id="opt-sort-menu"></label>
       <label class="setting">Show Group Selected Tabs by Site<input type="checkbox" id="opt-group-site"></label>
     </div>
-    <details class="settings-list">
-      <summary>Bulk move limit</summary>
-      <label class="setting">Maximum tabs<input id="opt-move-limit" type="number" min="1" step="1"></label>
-      <label class="setting">Above the limit
-        <select id="opt-move-mode">
-          <option value="ignore">Ignore limit</option>
-          <option value="confirm">Ask before moving</option>
-          <option value="limit">Move up to the limit</option>
-        </select>
-      </label>
-    </details>
-    <details class="settings-list" id="bookmark-settings">
-      <summary>Bookmarks</summary>
-      <label class="setting">Enable bookmark moves<input type="checkbox" id="opt-bookmark-enabled"></label>
-      <label class="setting">Use a parent folder<input type="checkbox" id="opt-bookmark-use-parent"></label>
-      <label class="setting">Parent folder
-        <select id="opt-bookmark-parent" disabled>
-          <option value="">Tab Mover (automatic)</option>
-        </select>
-      </label>
-      <p class="hint">With the parent turned off, folders are saved directly in the Bookmarks Menu.</p>
-      <label class="setting">Date folder format<input id="opt-bookmark-date" type="text" maxlength="64"
-        aria-describedby="date-format-hint"></label>
-      <p class="hint" id="date-format-hint">Use yyyy, mm and dd, for example dd.mm.yyyy.</p>
-    </details>
+    <div class="advanced-settings">
+      <details class="settings-list bulk-settings">
+        <summary>Bulk move limit</summary>
+        <label class="setting">Maximum tabs<input id="opt-move-limit" type="number" min="1" step="1"></label>
+        <label class="setting">Above the limit
+          <select id="opt-move-mode">
+            <option value="ignore">Ignore limit</option>
+            <option value="confirm">Ask before moving</option>
+            <option value="limit">Move up to the limit</option>
+          </select>
+        </label>
+      </details>
+      <details class="settings-list" id="bookmark-settings">
+        <summary>Bookmarks</summary>
+        <label class="setting">Enable bookmark moves<input type="checkbox" id="opt-bookmark-enabled"></label>
+        <label class="setting" title="Also shows the bookmark action on webpages when the other page actions are off">Bookmark menu first<input type="checkbox" id="opt-bookmark-first"></label>
+        <label class="setting">Use a parent folder<input type="checkbox" id="opt-bookmark-use-parent"></label>
+        <label class="setting">Parent folder
+          <select id="opt-bookmark-parent" disabled>
+            <option value="">Tab Mover (automatic)</option>
+          </select>
+        </label>
+        <p class="hint">With no parent, use the Bookmarks Menu.</p>
+        <label class="setting">Date folder format<input id="opt-bookmark-date" type="text" maxlength="64"
+          aria-describedby="date-format-hint"></label>
+        <p class="hint" id="date-format-hint">Use yyyy, mm and dd, for example dd.mm.yyyy.</p>
+      </details>
+    </div>
     <p class="status" id="save-status" role="status"></p>
   </main>
   <script src="settings.js"></script>

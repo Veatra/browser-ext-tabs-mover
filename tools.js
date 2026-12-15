@@ -107,18 +107,25 @@ async function showIgnored() {
 function renderDuplicateHost(host, groups, labels, move) {
   const item = element("li", "", "card");
   const header = element("header");
-  const moveHost = button("Move duplicates", () => void move(host));
-  moveHost.setAttribute("aria-label", `Move duplicates from ${host}`);
+  const moveHost = button("Move all URLs for this domain", () => void move(host));
+  moveHost.setAttribute("aria-label", `Move all duplicate URLs for ${host}`);
   header.append(element("h2", host), moveHost);
   const addresses = element("div", "", "addresses");
   for (const { url, copies } of groups) {
     const details = element("details");
     const copyList = element("ul");
     for (const tab of copies) {
-      copyList.append(element("li", `${tabTitle(tab)} · ${labels.get(tab.windowId)}, tab ${tab.index + 1}`));
+      const copy = element("li");
+      const location = `[${labels.get(tab.windowId) ?? "Window " + tab.windowId}, tab ${tab.index + 1}]`;
+      copy.append(element("span", tabTitle(tab)), element("span", location, "tab-location"));
+      copyList.append(copy);
     }
     details.append(element("summary", `${url} (${copies.length} copies)`), copyList);
-    addresses.append(details);
+    const moveUrl = button("Move this URL", () => void move(host, url));
+    moveUrl.setAttribute("aria-label", `Move duplicates for ${url}`);
+    const row = element("div", "", "duplicate-url");
+    row.append(details, moveUrl);
+    addresses.append(row);
   }
   item.append(header, addresses);
   return item;
@@ -154,11 +161,11 @@ async function showDuplicates() {
     status.textContent = message || (groups.size ? "" : "No duplicate tabs found.");
   }
 
-  async function move(host) {
+  async function move(host, url = null) {
     controls.disabled = true;
     try {
       const result = await browser.runtime.sendMessage({
-        action: "move", host, order: order.value, amount: amount.value,
+        action: "move", host, url, order: order.value, amount: amount.value,
         targetId: target.value === "" ? null : Number(target.value)
       });
       if (result.pending) status.textContent = result.message;
@@ -222,6 +229,9 @@ async function showBookmarks() {
   const existing = document.getElementById("archive-existing");
   const domain = document.getElementById("archive-domain");
   const date = document.getElementById("archive-date");
+  const folderOnly = params.get("folderOnly") === "1";
+  domain.hidden = date.hidden = folderOnly;
+  status.textContent = message || (folderOnly && !folders.length ? "No existing folders are available here." : "");
 
   for (const folder of folders) select.add(new Option(folder.title || "Unnamed folder", folder.id));
   select.disabled = !folders.length;
@@ -254,7 +264,9 @@ async function showBookmarks() {
   existing.addEventListener("click", () => void archive("folder"));
   domain.addEventListener("click", () => void archive("domain"));
   date.addEventListener("click", () => void archive("date"));
-  (folders.length ? select : domain).focus();
+  if (folders.length) select.focus();
+  else if (!folderOnly) domain.focus();
+  else content.append(button("Close", () => window.close()));
 }
 
 async function showConfirmation() {

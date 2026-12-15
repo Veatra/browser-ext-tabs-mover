@@ -191,3 +191,31 @@ test("bookmark moves close only saved tabs and reuse links after an unsuccessful
   assert.equal(links.length, 1);
   assert.deepEqual(closed, [2]);
 });
+
+test("the selected bookmark parent is a usable destination when it has no child folders", async () => {
+  const parent = { id: "parent", type: "folder", title: "Archive" };
+  const child = { id: "child", type: "folder", title: "Reading" };
+  const tab = makeTab(1, "https://docs.test/");
+  const children = [];
+  const saved = [];
+  const closed = [];
+  const { archiveTabs, listBookmarkFolders } = testContext({
+    bookmarks: {
+      async get(id) { return id === parent.id ? [parent] : []; },
+      async getChildren() { return children; },
+      async create(bookmark) { saved.push({ ...bookmark }); },
+    },
+    tabs: {
+      async get() { return tab; },
+      async remove(id) { closed.push(id); }
+    }
+  });
+  const settings = { bookmarkMovesEnabled: true, bookmarkUseParent: true, bookmarkParentId: parent.id };
+  const displayedIds = async () => Array.from(await listBookmarkFolders(settings), folder => folder.id);
+  assert.deepEqual(await displayedIds(), [parent.id]);
+  assert.equal((await archiveTabs([tab], { mode: "folder", folderId: parent.id }, settings)).moved, 1);
+  assert.deepEqual(saved, [{ title: tab.title, url: tab.url, parentId: parent.id }]);
+  assert.deepEqual(closed, [tab.id]);
+  children.push(child);
+  assert.deepEqual(await displayedIds(), [child.id]);
+});

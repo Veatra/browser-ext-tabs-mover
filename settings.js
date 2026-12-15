@@ -11,6 +11,7 @@ const DEFAULT_SETTINGS = {
   bulkMoveMode: "ignore",
   showGroupBySite: false,
   bookmarkMovesEnabled: true,
+  bookmarkMenuFirst: false,
   bookmarkUseParent: true,
   bookmarkParentId: "",
   bookmarkDateFormat: "yyyy-mm-dd"

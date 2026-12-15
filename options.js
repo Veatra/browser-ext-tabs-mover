@@ -10,6 +10,7 @@ const settingIds = {
   "opt-move-limit": "bulkMoveLimit",
   "opt-move-mode": "bulkMoveMode",
   "opt-bookmark-enabled": "bookmarkMovesEnabled",
+  "opt-bookmark-first": "bookmarkMenuFirst",
   "opt-bookmark-use-parent": "bookmarkUseParent",
   "opt-bookmark-parent": "bookmarkParentId",
   "opt-bookmark-date": "bookmarkDateFormat"

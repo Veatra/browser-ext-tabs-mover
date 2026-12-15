@@ -59,9 +59,26 @@
     .card header { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
     .card header button { flex-shrink: 0; }
     .addresses { margin-top: 7px; }
-    .addresses details { overflow-wrap: anywhere; }
-    .addresses details + details { margin-top: 3px; }
-    .addresses ul { margin: 4px 0 7px; padding-left: 24px; }
+    .duplicate-url {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+      gap: 8px;
+      padding: 7px 0;
+      border-top: 1px solid var(--line);
+    }
+    .duplicate-url details { overflow-wrap: anywhere; }
+    .duplicate-url ul { margin: 5px 0 0; padding-left: 22px; }
+    .duplicate-url li + li { margin-top: 4px; }
+    .tab-location {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 0 4px;
+      border-radius: 4px;
+      color: var(--muted);
+      background: var(--surface);
+      font-size: 12px;
+    }
     .controls { border: 0; margin: 0; padding: 0; min-width: 0; }
     .pickers { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 9px; }
     .pickers label { display: grid; gap: 3px; max-width: 100%; }
@@ -101,7 +118,7 @@
             <option value="newest">Newest (most recently used)</option>
           </select>
         </label>
-        <label>Copies
+        <label>Copies per URL
           <select id="duplicate-amount">
             <option value="one">One duplicate per URL</option>
             <option value="all">All duplicates per URL, keep one</option>
@@ -111,7 +128,7 @@
       <p class="hint">First and last follow the listed window order, then tab position.</p>
       <ul class="stack list" id="duplicate-hosts"></ul>
       <div class="actions">
-        <button type="button" id="move-all">Move duplicates from all domains</button>
+        <button type="button" id="move-all">Move all domains</button>
         <button type="button" id="refresh-duplicates">Refresh</button>
       </div>
     </fieldset>

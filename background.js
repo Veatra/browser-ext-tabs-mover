@@ -368,13 +368,25 @@ function menuItems(entries, contexts) {
 }
 
 async function buildMenus() {
-  const { enablePageContextMenu, showSortMenu, showGroupBySite, bookmarkMovesEnabled } =
+  const { enablePageContextMenu, showSortMenu, showGroupBySite, bookmarkMovesEnabled, bookmarkMenuFirst } =
     await browser.storage.local.get(DEFAULT_SETTINGS);
   const contexts = enablePageContextMenu ? [...TAB_CONTEXT, ...PAGE_CONTEXTS] : TAB_CONTEXT;
+  const bookmarkContexts = bookmarkMenuFirst ? [...TAB_CONTEXT, ...PAGE_CONTEXTS] : contexts;
+  const bookmarkItems = bookmarkMovesEnabled ? [
+    { id: "move-to-bookmarks", title: "Move Tabs to Bookmarks", contexts: bookmarkContexts },
+    ...menuItems([
+      ["bookmark-existing", "Choose Existing Folder…"],
+      ["bookmark-domain", "By Domain"],
+      ["bookmark-date", "By Date"]
+    ], bookmarkContexts).map(item => ({ ...item, parentId: "move-to-bookmarks" }))
+  ] : [];
   await browser.menus.removeAll();
   await browser.storage.session.remove(DYNAMIC_MENU_KEY);
 
   const items = [
+    ...(bookmarkItems.length && bookmarkMenuFirst ? [
+      ...bookmarkItems, { id: "after-bookmarks", type: "separator", contexts }
+    ] : []),
     ...(enablePageContextMenu ? [
       ...menuItems(UNLOAD_MENUS, PAGE_CONTEXTS),
       { id: "after-unload", type: "separator", contexts: PAGE_CONTEXTS }
@@ -393,14 +405,8 @@ async function buildMenus() {
     ...(showGroupBySite && supportsTabGroups() ? [
       { id: "group-by-site", title: "Group Selected Tabs by Site", contexts: TAB_CONTEXT }
     ] : []),
-    ...(bookmarkMovesEnabled ? [
-      { id: "before-bookmarks", type: "separator", contexts },
-      { id: "move-to-bookmarks", title: "Move Tabs to Bookmarks", contexts },
-      ...menuItems([
-        ["bookmark-existing", "Choose Existing Folder"],
-        ["bookmark-domain", "By Domain"],
-        ["bookmark-date", "By Date"]
-      ], contexts).map(item => ({ ...item, parentId: "move-to-bookmarks" }))
+    ...(bookmarkItems.length && !bookmarkMenuFirst ? [
+      { id: "before-bookmarks", type: "separator", contexts }, ...bookmarkItems
     ] : [])
   ];
   await Promise.all(items.map(createMenu));
@@ -415,7 +421,8 @@ browser.runtime.onInstalled.addListener(refreshStaticMenus);
 browser.runtime.onStartup.addListener(refreshStaticMenus);
 browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" &&
-      (changes.enablePageContextMenu || changes.showSortMenu || changes.showGroupBySite || changes.bookmarkMovesEnabled)) {
+      (changes.enablePageContextMenu || changes.showSortMenu || changes.showGroupBySite ||
+       changes.bookmarkMovesEnabled || changes.bookmarkMenuFirst)) {
     refreshStaticMenus();
   }
 });
@@ -477,6 +484,16 @@ async function updateDestinations(items, stored) {
 
 async function updateShownMenu(info, anchor, generation) {
   if (generation !== shownMenu) return;
+  // The bookmark-first option can expose just bookmarking on webpages.
+  if (!info.menuIds.includes("selected")) {
+    const [selected, settings] = await Promise.all([
+      getSelectedTabs(anchor), browser.storage.local.get(DEFAULT_SETTINGS)
+    ]);
+    if (generation !== shownMenu) return;
+    await browser.menus.update("move-to-bookmarks", { enabled: canBookmarkSelection(selected, settings) });
+    if (generation === shownMenu) await browser.menus.refresh();
+    return;
+  }
   const hostname = getHostname(anchor.url);
   const domain = getBaseDomain(hostname);
   const [windows, tabs, stored, settings] = await Promise.all([
@@ -551,12 +568,9 @@ async function updateShownMenu(info, anchor, generation) {
 
   // The unfiltered query already contains active titles. For internal pages,
   // query only active tabs in the other windows instead of scanning every tab.
-  const bookmarkable = settings.bookmarkMovesEnabled &&
-    selected.some(tab => tab.url && (selected.length > 1 ? bulkMovable(tab) : movable(tab)));
-  const [activeTabs, nicknames, folders] = await Promise.all([
+  const [activeTabs, nicknames] = await Promise.all([
     hostname ? tabs.filter(tab => tab.active) : browser.tabs.query({ active: true }),
-    getWindowNicknames(compatible),
-    bookmarkable ? listBookmarkFolders(settings).catch(() => []) : []
+    getWindowNicknames(compatible)
   ]);
   if (generation !== shownMenu) return;
   const titles = new Map(activeTabs.map(tab => [tab.windowId, tabTitle(tab)]));
@@ -569,15 +583,7 @@ async function updateShownMenu(info, anchor, generation) {
     contexts
   })));
   if (settings.bookmarkMovesEnabled) {
-    updates.push(["move-to-bookmarks", { enabled: bookmarkable }],
-      ["bookmark-existing", { enabled: folders.length > 0 }]);
-    items.push(...folders.map(folder => ({
-      id: `bookmark-folder:${folder.id}`,
-      parentId: "bookmark-existing",
-      title: safeMenuTitle(folder.title || "Unnamed folder"),
-      visible: true,
-      contexts
-    })));
+    updates.push(["move-to-bookmarks", { enabled: canBookmarkSelection(selected, settings, ignored) }]);
   }
   await Promise.all([
     updateDestinations(items, stored[DYNAMIC_MENU_KEY]),
@@ -586,8 +592,13 @@ async function updateShownMenu(info, anchor, generation) {
   if (generation === shownMenu) await browser.menus.refresh();
 }
 
+function canBookmarkSelection(tabs, settings, ignored = createIgnoreMatcher(settings.bulkIgnorePatterns)) {
+  return tabs.some(tab => tab.url && (!tab.pinned || !settings.ignorePinnedMove) &&
+    (tabs.length === 1 || !ignored(tab.url)));
+}
+
 browser.menus.onShown.addListener((info, anchor) => {
-  if (!anchor || !info.menuIds.includes("selected")) return;
+  if (!anchor || !info.menuIds.some(id => id === "selected" || id === "move-to-bookmarks")) return;
   const generation = ++shownMenu;
   queueMenuUpdate(() => updateShownMenu(info, anchor, generation));
 });
@@ -631,8 +642,10 @@ async function runAction(action, anchor) {
   if (settings.bookmarkMovesEnabled) {
     if (action === "bookmark-domain") return bookmarkMove(anchor, "domain", null, settings);
     if (action === "bookmark-date") return bookmarkMove(anchor, "date", null, settings);
-    if (action.startsWith("bookmark-folder:")) {
-      return bookmarkMove(anchor, "folder", action.slice("bookmark-folder:".length), settings);
+    if (action === "bookmark-existing") {
+      // Read folders in the picker. Firefox does not have to build a nested
+      // native submenu while the right-click menu is already open.
+      return openTool("bookmarks", anchor.incognito, { anchor: anchor.id, source: anchor.windowId, folderOnly: 1 });
     }
   }
 }
@@ -668,8 +681,9 @@ browser.commands.onCommand.addListener(async (command, tab) => {
 });
 
 async function moveDuplicates(message, incognito) {
-  const { host, order, amount, targetId } = message;
+  const { host, url = null, order, amount, targetId } = message;
   if ((host !== null && typeof host !== "string") ||
+      (url !== null && (typeof url !== "string" || host === null)) ||
       !["first", "last", "oldest", "newest"].includes(order) ||
       !["one", "all"].includes(amount) || (targetId !== null && !Number.isInteger(targetId))) {
     throw new Error("Invalid duplicate move options.");
@@ -681,7 +695,7 @@ async function moveDuplicates(message, incognito) {
   ]);
   const byHost = groupDuplicateTabs(tabs.filter(tab => tab.incognito === incognito));
   const groups = host === null ? [...byHost.values()].flat() : byHost.get(host) ?? [];
-  const selected = pickDuplicateTabs(groups, order, amount);
+  const selected = pickDuplicateTabs(url === null ? groups : groups.filter(group => group.url === url), order, amount);
   if (!selected.length) return { message: "No eligible duplicates to move to that window." };
   return windowMove({ incognito }, selected, targetId, settings, true);
 }
@@ -706,8 +720,11 @@ async function runShortcutTool(view, message, params, incognito) {
     const settings = await browser.storage.local.get(DEFAULT_SETTINGS);
     if (!settings.bookmarkMovesEnabled) return { message: "Bookmark moves are disabled." };
     if (message.action === "options") {
-      const folders = await listBookmarkFolders(settings).catch(() => []);
-      return { folders };
+      try {
+        return { folders: await listBookmarkFolders(settings) };
+      } catch {
+        return { folders: [], message: "Could not read the bookmark folders. Check the selected parent in Settings." };
+      }
     }
     if (message.action === "bookmark" && ["folder", "domain", "date"].includes(message.mode)) {
       return (await bookmarkMove(anchor, message.mode, message.folderId, settings)) ??
