@@ -179,7 +179,7 @@ async function moveToNewWindow(tabs, incognito, settings) {
   try {
     const result = await moveTabs(tabs, created.id, settings);
     moved = result.movedTabs;
-    return result;
+    return { ...result, targetId: created.id };
   } finally {
     await finishBlankWindow(created, tabs, moved, settings.unloadAfterMove, previous?.id);
   }
@@ -684,12 +684,13 @@ browser.commands.onCommand.addListener(async (command, tab) => {
   }
 });
 
-async function moveDuplicates(message, incognito) {
+async function moveDuplicates(message, toolTab) {
+  const { incognito } = toolTab;
   const { host, url = null, order, amount, targetId } = message;
   if ((host !== null && typeof host !== "string") ||
       (url !== null && (typeof url !== "string" || host === null)) ||
       !["first", "last", "oldest", "newest"].includes(order) ||
-      !["one", "all"].includes(amount) || (targetId !== null && !Number.isInteger(targetId))) {
+      !["one", "all"].includes(amount) || (targetId !== "reuse" && targetId !== null && !Number.isInteger(targetId))) {
     throw new Error("Invalid duplicate move options.");
   }
   const [settings, tabs, { groupDuplicateTabs, pickDuplicateTabs }] = await Promise.all([
@@ -701,7 +702,10 @@ async function moveDuplicates(message, incognito) {
   const groups = host === null ? [...byHost.values()].flat() : byHost.get(host) ?? [];
   const selected = pickDuplicateTabs(url === null ? groups : groups.filter(group => group.url === url), order, amount);
   if (!selected.length) return { message: "No eligible duplicates to move to that window." };
-  return windowMove({ incognito }, selected, targetId, settings, true);
+  if (targetId !== "reuse") return windowMove({ incognito }, selected, targetId, settings, true);
+  return prepareMove({
+    type: "window", targetId: null, bulk: true, incognito, reuseForTab: toolTab.id
+  }, selected, settings);
 }
 
 async function runShortcutTool(view, message, params, incognito) {
@@ -749,7 +753,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
   const params = new URL(sender.url).searchParams;
   const view = params.get("view");
   const incognito = sender.tab.incognito;
-  if (view === "duplicates" && message.action === "move") return queueMove(() => moveDuplicates(message, incognito));
+  if (view === "duplicates" && message.action === "move") return queueMove(() => moveDuplicates(message, sender.tab));
   if (view === "confirm" && ["details", "confirm", "cancel"].includes(message.action)) {
     return queueMove(() => resolveConfirmation(incognito, params.get("token"), message.action));
   }

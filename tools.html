@@ -108,7 +108,10 @@
     <fieldset class="controls" aria-label="Duplicate move options">
       <div class="pickers">
         <label>Destination
-          <select id="target-window"><option value="">New window</option></select>
+          <select id="target-window">
+            <option value="reuse">Reuse one new window</option>
+            <option value="">Open a new window for each move</option>
+          </select>
         </label>
         <label>Move the
           <select id="duplicate-order">

@@ -142,7 +142,10 @@ async function showDuplicates() {
     const { windows, tabs, titles, nicknames } = await windowSnapshot(true);
     const currentTarget = target.value;
     const labels = new Map();
-    const options = [new Option("New window", "")];
+    const options = [
+      new Option("Reuse one new window", "reuse"),
+      new Option("Open a new window for each move", "")
+    ];
     for (const [index, window] of windows.entries()) {
       const label = windowLabel(nicknames.get(window.id), `Window ${index + 1}`);
       labels.set(window.id, label);
@@ -163,7 +166,7 @@ async function showDuplicates() {
     try {
       const result = await browser.runtime.sendMessage({
         action: "move", host, url, order: order.value, amount: amount.value,
-        targetId: target.value === "" ? null : Number(target.value)
+        targetId: target.value === "reuse" ? "reuse" : target.value ? Number(target.value) : null
       });
       if (result.pending) status.textContent = result.message;
       else await refresh(result.message);

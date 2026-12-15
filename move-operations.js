@@ -49,9 +49,23 @@ function windowMove(anchor, tabs, targetId, settings, bulk = tabs.length > 1) {
   return prepareMove({ type: "window", targetId, bulk, incognito: anchor.incognito }, tabs, settings);
 }
 
+const DUPLICATE_DESTINATION = "duplicateDestination";
+
+async function reusableDestination(toolTabId, incognito) {
+  // Tie the destination to the open tool tab, including while a confirmation
+  // dialog is waiting. A closed destination is replaced on the next move.
+  const saved = await browser.sessions.getTabValue(toolTabId, DUPLICATE_DESTINATION).catch(() => undefined);
+  if (saved?.toolTabId !== toolTabId) return null;
+  const window = await browser.windows.get(saved.windowId).catch(() => null);
+  return window?.type === "normal" && window.incognito === incognito ? window.id : null;
+}
+
 // Plans contain tab snapshots only when confirmation is needed. The queue is
 // released while the confirmation window is open so it never blocks later moves.
 async function prepareMove(request, tabs, settings, confirmed = false) {
+  if (request.reuseForTab !== undefined) {
+    request = { ...request, targetId: await reusableDestination(request.reuseForTab, request.incognito) };
+  }
   const { eligible, reasons } = moveCandidates(tabs, request, settings);
   const limit = validMoveLimit(settings.bulkMoveLimit) ? settings.bulkMoveLimit : DEFAULT_SETTINGS.bulkMoveLimit;
   let candidates = eligible;
@@ -84,6 +98,15 @@ async function prepareMove(request, tabs, settings, confirmed = false) {
       outcome = await archiveTabs(candidates, request, settings);
     } else if (request.targetId === null) {
       outcome = await moveToNewWindow(candidates, request.incognito, settings);
+      if (outcome.moved && request.reuseForTab !== undefined) {
+        try {
+          await browser.sessions.setTabValue(request.reuseForTab, DUPLICATE_DESTINATION, {
+            toolTabId: request.reuseForTab, windowId: outcome.targetId
+          });
+        } catch {
+          reasons.push("Could not save this window for reuse.");
+        }
+      }
     } else {
       const target = await browser.windows.get(request.targetId);
       if (target.type !== "normal" || target.incognito !== request.incognito) {
