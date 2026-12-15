@@ -90,9 +90,14 @@
     summary { padding: 5px 8px; border-radius: 7px; font-weight: 600; }
     details .setting { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     details .setting:has(input[type="checkbox"]) { grid-template-columns: minmax(0, 1fr) auto; }
-    .bookmark-toggles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .bookmark-toggles .setting { border: 0; border-top: 1px solid var(--line); border-radius: 0; }
-    .bookmark-toggles .setting:nth-child(even) { border-left: 1px solid var(--line); }
+    #bookmark-settings .setting { min-height: 26px; padding: 3px 8px; border-radius: 0; }
+    .bookmark-location {
+      margin: 3px 7px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+    }
+    .bookmark-location .hint { margin-top: 1px; }
+    .bookmark-behavior { border-top: 1px solid var(--line); }
     .bulk-settings .setting { grid-template-columns: minmax(0, 1fr); gap: 4px; }
     .hint { margin: 4px 8px 7px; color: var(--muted); font-size: 12px; }
   </style>
@@ -120,22 +125,25 @@
     <div class="advanced-settings">
       <details class="settings-list" id="bookmark-settings">
         <summary>Bookmarks</summary>
-        <div class="bookmark-toggles">
-          <label class="setting">Enable bookmark moves<input type="checkbox" id="opt-bookmark-enabled"></label>
-          <label class="setting" title="Also shows the bookmark action on webpages when the other page actions are off">Bookmark menu first<input type="checkbox" id="opt-bookmark-first"></label>
-          <label class="setting" title="List existing bookmark folders in the right-click menu">Folder submenu<input type="checkbox" id="opt-bookmark-submenu"></label>
-          <label class="setting" title="Save bookmarks and leave the original tabs open">Keep tabs open<input type="checkbox" id="opt-bookmark-keep-tabs"></label>
+        <label class="setting">Enable bookmark moves<input type="checkbox" id="opt-bookmark-enabled"></label>
+        <div class="bookmark-location" role="group" aria-label="Bookmark location">
+          <label class="setting">Save inside a parent folder<input type="checkbox" id="opt-bookmark-use-parent"
+            aria-describedby="bookmark-location-hint"></label>
+          <label class="setting">Parent folder
+            <select id="opt-bookmark-parent" disabled>
+              <option value="">Tab Mover (automatic)</option>
+            </select>
+          </label>
+          <p class="hint" id="bookmark-location-hint">Off saves to the Bookmarks Menu.</p>
         </div>
-        <label class="setting">Use a parent folder<input type="checkbox" id="opt-bookmark-use-parent"></label>
-        <label class="setting">Parent folder
-          <select id="opt-bookmark-parent" disabled>
-            <option value="">Tab Mover (automatic)</option>
-          </select>
-        </label>
-        <p class="hint">With no parent, use the Bookmarks Menu.</p>
         <label class="setting">Date folder format<input id="opt-bookmark-date" type="text" maxlength="64"
           aria-describedby="date-format-hint"></label>
-        <p class="hint" id="date-format-hint">Use yyyy, mm and dd, for example dd.mm.yyyy.</p>
+        <p class="hint" id="date-format-hint">Use yyyy, mm and dd.</p>
+        <div class="bookmark-behavior">
+          <label class="setting" title="Put the bookmark action first among Tab Mover’s right-click actions">Put bookmark action first<input type="checkbox" id="opt-bookmark-first"></label>
+          <label class="setting" title="Choose folders directly in the right-click menu">List folders in right-click menu<input type="checkbox" id="opt-bookmark-submenu"></label>
+          <label class="setting">Keep tabs open after saving<input type="checkbox" id="opt-bookmark-keep-tabs"></label>
+        </div>
       </details>
       <details class="settings-list bulk-settings">
         <summary>Bulk move limit</summary>
