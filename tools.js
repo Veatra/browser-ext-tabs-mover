@@ -231,8 +231,17 @@ async function showBookmarks() {
     select.disabled = existing.disabled = domain.disabled = date.disabled = true;
     try {
       const result = await browser.runtime.sendMessage({ action: "bookmark", mode, folderId: select.value });
-      if (result.pending || result.moved) window.close();
-      else status.textContent = result.message;
+      if (result.pending || (result.moved && !result.skipped)) {
+        window.close();
+      } else {
+        status.textContent = result.message;
+        // A partial archive may have closed the shortcut's original tab.
+        if (result.moved) {
+          const close = button("Close", () => window.close());
+          content.replaceChildren(close);
+          close.focus();
+        }
+      }
     } catch {
       status.textContent = "Could not move the tabs to bookmarks.";
     } finally {

@@ -60,7 +60,10 @@ function testContext(api = {}) {
 
 test("wildcards distinguish exact hosts and case-sensitive paths", () => {
   const { createIgnoreMatcher } = testContext();
-  const ignores = createIgnoreMatcher(["Example.test", "*.docs.test", "https://portal.test/Private/*", "cdn.test/assets/*"]);
+  const ignores = createIgnoreMatcher([
+    "Example.test", "*.docs.test", "https://portal.test/Private/*", "cdn.test/assets/*",
+    "https://whole.test", "https://homepage.test/", "cdn.test:8443/internal/*"
+  ]);
   assert.equal(ignores("https://example.test/anything"), true);
   assert.equal(ignores("https://www.example.test/anything"), false);
   assert.equal(ignores("https://a.b.docs.test/anything"), true);
@@ -69,6 +72,12 @@ test("wildcards distinguish exact hosts and case-sensitive paths", () => {
   assert.equal(ignores("https://portal.test/private/report"), false);
   assert.equal(ignores("https://cdn.test/assets/one.png"), true);
   assert.equal(ignores("https://cdn.test.other/assets/one.png"), false);
+  assert.equal(ignores("https://whole.test/path"), true);
+  assert.equal(ignores("http://whole.test/path"), false);
+  assert.equal(ignores("https://homepage.test/path"), true);
+  assert.equal(ignores("https://cdn.test:8443/assets/one.png"), true);
+  assert.equal(ignores("https://cdn.test:8443/internal/one.png"), true);
+  assert.equal(ignores("https://cdn.test:8444/internal/one.png"), false);
 });
 
 test("bulk caps count only eligible tabs and leave an explicit single-tab move available", async () => {
@@ -109,6 +118,7 @@ test("confirmation is single-use and excludes tabs that navigated or moved while
   tabs[2].windowId = 3;
   const result = await resolveConfirmation(false, token, "confirm");
   assert.deepEqual(plans, [{ ids: [1, 4], targetId: 2 }]);
+  assert.equal(result.skipped, 2);
   assert.match(result.message, /2 tabs changed/);
   const retry = await resolveConfirmation(false, token, "confirm");
   assert.match(retry.message, /expired/);
@@ -128,10 +138,19 @@ test("duplicate picking compares exact URLs and keeps one copy even in all mode"
   ]);
   assert.deepEqual([...groups.keys()], ["docs.test"]);
   const set = groups.get("docs.test");
-  assert.equal(pickDuplicateTabs(set, "last", "one", () => true)[0].id, 3);
-  assert.equal(pickDuplicateTabs(set, "newest", "one", () => true)[0].id, 2);
-  assert.deepEqual(pickDuplicateTabs(set, "first", "all", () => true).map(tab => tab.id), [1, 2]);
-  assert.deepEqual(pickDuplicateTabs(set, "oldest", "all", tab => tab.windowId !== 2).map(tab => tab.id), [1, 2]);
+  assert.equal(pickDuplicateTabs(set, "last", "one")[0].id, 3);
+  assert.equal(pickDuplicateTabs(set, "newest", "one")[0].id, 2);
+  assert.deepEqual(pickDuplicateTabs(set, "first", "all").map(tab => tab.id), [1, 2]);
+  assert.deepEqual(pickDuplicateTabs(set, "oldest", "all").map(tab => tab.id), [3, 1]);
+
+  const { prepareMove, plans } = testContext();
+  const request = { type: "window", targetId: 2, incognito: false, bulk: true };
+  const skipped = await prepareMove(request, pickDuplicateTabs(set, "last", "one"), {});
+  assert.equal(skipped.skipped, 1);
+  assert.match(skipped.message, /already in destination/);
+  assert.deepEqual(plans, []);
+  await prepareMove(request, pickDuplicateTabs(set, "last", "all"), {});
+  assert.deepEqual(plans, [{ ids: [2], targetId: 2 }]);
 });
 
 test("bookmark moves close only saved tabs and reuse links after an unsuccessful close", async () => {

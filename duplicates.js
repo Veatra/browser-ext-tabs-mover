@@ -31,7 +31,9 @@ export function groupDuplicateTabs(tabs) {
   return byHost;
 }
 
-export function pickDuplicateTabs(groups, order, amount, eligible) {
+// Select the requested copies before applying move rules. A protected copy or
+// a copy already in the destination must not be replaced by the one meant to stay.
+export function pickDuplicateTabs(groups, order, amount) {
   // Firefox reports last access time for existing tabs. Break time ties by position.
   const compare = {
     first: comparePosition,
@@ -39,6 +41,6 @@ export function pickDuplicateTabs(groups, order, amount, eligible) {
     oldest: (a, b) => (a.lastAccessed ?? 0) - (b.lastAccessed ?? 0) || comparePosition(a, b),
     newest: (a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0) || comparePosition(b, a)
   }[order];
-  return groups.flatMap(({ copies }) => [...copies].sort(compare).filter(eligible)
+  return groups.flatMap(({ copies }) => [...copies].sort(compare)
     .slice(0, amount === "all" ? copies.length - 1 : 1));
 }

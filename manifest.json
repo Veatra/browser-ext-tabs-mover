@@ -5,7 +5,10 @@
   "description": "A high-performance tab tool using native APIs. Suspend tabs, organize by domains, and easily move them between windows.",
   "browser_specific_settings": {
     "gecko": {
-      "id": "native-tab-suspender@local-developer.net"
+      "id": "native-tab-suspender@local-developer.net",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
     }
   },
   "permissions": [

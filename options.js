@@ -137,14 +137,15 @@ for (const button of document.querySelectorAll("[data-tool]")) {
 }
 
 const undoButton = document.getElementById("undo-move");
+const undoStatus = document.getElementById("undo-status");
 undoButton.addEventListener("click", async () => {
   undoButton.disabled = true;
   try {
     const current = await browser.windows.getCurrent();
     const result = await browser.runtime.sendMessage({ action: "undo", incognito: current.incognito });
-    saveStatus.textContent = result.message;
+    undoStatus.textContent = result.message;
   } catch {
-    saveStatus.textContent = "Could not undo the window move.";
+    undoStatus.textContent = "Could not undo the window move.";
   } finally {
     undoButton.disabled = false;
   }

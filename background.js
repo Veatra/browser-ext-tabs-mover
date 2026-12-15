@@ -681,8 +681,7 @@ async function moveDuplicates(message, incognito) {
   ]);
   const byHost = groupDuplicateTabs(tabs.filter(tab => tab.incognito === incognito));
   const groups = host === null ? [...byHost.values()].flat() : byHost.get(host) ?? [];
-  const selected = pickDuplicateTabs(groups, order, amount, tab =>
-    tab.windowId !== targetId && (!settings.ignorePinnedMove || !tab.pinned));
+  const selected = pickDuplicateTabs(groups, order, amount);
   if (!selected.length) return { message: "No eligible duplicates to move to that window." };
   return windowMove({ incognito }, selected, targetId, settings, true);
 }

@@ -43,15 +43,17 @@ function safeMenuTitle(title) {
   return title.slice(0, 100).replaceAll("&", "&&").replaceAll("%s", "% s");
 }
 
-// An exact hostname ignores every path on that host. Patterns with a scheme or a
-// path can match a narrower URL and preserve case in paths, queries, and fragments.
+// A hostname or scheme and hostname covers every path on that site. Rules
+// with an explicit path compare that part of the URL case-sensitively.
 function createIgnoreMatcher(patterns) {
   const rules = (Array.isArray(patterns) ? patterns : [])
     .filter(pattern => typeof pattern === "string" && pattern.trim())
     .map(pattern => {
       const value = pattern.trim();
       const authority = value.match(/^(?:[^/]*:\/\/)?[^/?#]*/)[0];
-      const tail = value.slice(authority.length);
+      // A pasted homepage URL often includes a trailing slash.
+      const suffix = value.slice(authority.length);
+      const tail = suffix === "/" ? "" : suffix;
       return {
         full: authority.includes("://"),
         withPath: Boolean(tail),
@@ -69,9 +71,12 @@ function createIgnoreMatcher(patterns) {
       return false;
     }
     return rules.some(({ full, withPath, withPort, parts }) => {
-      if (full) return matchesWildcard(url.href, parts);
+      if (full) {
+        const text = withPath ? url.href : `${url.protocol}//${url.host}`;
+        return matchesWildcard(text, parts);
+      }
       if (!url.hostname) return false;
-      const host = withPort || withPath ? url.host : url.hostname;
+      const host = withPort ? url.host : url.hostname;
       const text = withPath ? host + url.pathname + url.search + url.hash : host;
       return matchesWildcard(text, parts);
     });

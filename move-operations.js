@@ -93,12 +93,13 @@ async function prepareMove(request, tabs, settings, confirmed = false) {
     }
   }
   const action = request.type === "bookmark" ? "bookmarked and closed" : "moved";
+  const skipped = tabs.length - outcome.moved;
   const message = [
-    `${outcome.moved} ${action}, ${tabs.length - outcome.moved} skipped.`,
+    `${outcome.moved} ${action}, ${skipped} skipped.`,
     ...reasons, ...outcome.reasons
   ].join(" ");
   await reportMove(settings, message);
-  return { moved: outcome.moved, message };
+  return { moved: outcome.moved, skipped, message };
 }
 
 async function resolveConfirmation(incognito, token, action) {
@@ -127,7 +128,10 @@ async function resolveConfirmation(incognito, token, action) {
   });
   const result = await prepareMove(pending.request, tabs, settings, true);
   const changed = pending.tabs.length - tabs.length;
-  if (changed) result.message += ` ${changed} tabs changed or closed during confirmation.`;
+  if (changed) {
+    result.skipped += changed;
+    result.message += ` ${changed} tabs changed or closed during confirmation.`;
+  }
   return result;
 }
 
@@ -182,7 +186,9 @@ async function undoWindowMove(incognito) {
 
   if (remaining.length) await browser.storage.session.set({ [key]: { ...record, tabs: remaining } });
   else await browser.storage.session.remove(key);
-  return { message: `${restored} restored, ${record.tabs.length - restored} unavailable or skipped.` };
+  const skipped = record.tabs.length - restored;
+  const retry = remaining.length ? ` You can retry ${remaining.length}.` : "";
+  return { message: `${restored} restored, ${skipped} unavailable or skipped.${retry}` };
 }
 
 async function restoreOriginalWindow(originals, windowId, fromId, incognito, previousId) {
@@ -226,7 +232,7 @@ async function restoreOriginalWindow(originals, windowId, fromId, incognito, pre
     await preserveUnloaded(candidates, moved, targetId, false);
   } finally {
     if (created) {
-      // If the original target window had closed, retain its replacement for a
+      // If the original source window had closed, retain its replacement for a
       // second attempt at any tabs Firefox could only partially restore.
       const active = candidates.find(tab => tab.active && !tab.discarded);
       await finishBlankWindow(created, active ? [active] : candidates, moved, false, previousId);

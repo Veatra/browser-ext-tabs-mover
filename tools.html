@@ -82,7 +82,7 @@
       <textarea id="patterns" rows="7" spellcheck="false"
         placeholder="mail.example.com&#10;*.example.org&#10;https://example.net/private/*"
         aria-describedby="patterns-hint"></textarea>
-      <p class="hint" id="patterns-hint">Use * to match any text. A hostname alone covers every path on that host.</p>
+      <p class="hint" id="patterns-hint">Use * to match any text. A hostname, with or without a scheme, covers every path on that site.</p>
       <button type="submit">Save ignored sites</button>
     </form>
   </template>
@@ -108,6 +108,7 @@
           </select>
         </label>
       </div>
+      <p class="hint">First and last follow the listed window order, then tab position.</p>
       <ul class="stack list" id="duplicate-hosts"></ul>
       <div class="actions">
         <button type="button" id="move-all">Move duplicates from all domains</button>
