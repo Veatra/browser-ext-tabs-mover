@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tab Mover & Organizer",
-  "version": "2.0",
+  "version": "2.0.1",
   "description": "A high-performance tab tool using native APIs. Suspend tabs, organize by domains, and easily move them between windows.",
   "browser_specific_settings": {
     "gecko": {
