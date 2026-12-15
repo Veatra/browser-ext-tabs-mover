@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Native Tab Suspender & Mover",
-  "version": "1.5.5",
+  "version": "1.6.0",
   "description": "A high-performance tab tool using native APIs. Suspend tabs, organize by domains, and easily move them between windows.",
   "browser_specific_settings": {
     "gecko": {
@@ -12,7 +12,9 @@
     "menus",
     "tabs",
     "storage",
-    "notifications"
+    "notifications",
+    "bookmarks",
+    "tabGroups"
   ],
   "action": {
     "default_title": "Native Tab Suspender & Mover",
@@ -27,10 +29,19 @@
   "background": {
     "scripts": [
       "settings.js",
+      "tab-utils.js",
+      "move-operations.js",
+      "bookmark-moves.js",
       "background.js"
     ]
   },
   "commands": {
+    "move-tabs-prev-window": {
+      "suggested_key": {
+        "default": "Alt+Shift+A"
+      },
+      "description": "Move the active tab or selection to the previous window"
+    },
     "suspend-current-tab": {
       "suggested_key": {
         "default": "Alt+Shift+Q"
@@ -49,17 +60,17 @@
       },
       "description": "Open Tab Mover Settings"
     },
-    "move-tabs-prev-window": {
-      "suggested_key": {
-        "default": "Alt+Shift+A"
-      },
-      "description": "Move the active tab or selection to the previous window"
-    },
     "move-tabs-next-window": {
       "suggested_key": {
         "default": "Alt+Shift+D"
       },
       "description": "Move the active tab or selection to the next window"
+    },
+    "open-sort-menu": {
+      "description": "Open the Sort Tabs menu"
+    },
+    "open-bookmark-menu": {
+      "description": "Open the Move Tabs to Bookmarks menu"
     }
   },
   "icons": {

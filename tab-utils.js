@@ -1,0 +1,111 @@
+/*
+ * tab-utils.js · 1.0.0
+ * Shared tab, window, and site-pattern helpers for the background and toolbar tools.
+ * Window nicknames use browser-session keys because Firefox window IDs are session-scoped.
+ */
+
+const NORMAL_WINDOWS = { windowTypes: ["normal"] };
+
+function getHostname(url) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+}
+
+// Keep the existing domain grouping heuristic, including common suffixes such as co.uk.
+function getBaseDomain(hostname) {
+  const parts = hostname.split(".");
+  if (parts.length <= 2 || /^(?:\d{1,3}\.){3}\d{1,3}$/.test(hostname)) return hostname;
+  const [suffix, secondLevel] = parts.slice(-2).reverse();
+  return parts.slice(suffix.length === 2 && secondLevel.length <= 3 ? -3 : -2).join(".");
+}
+
+function tabTitle(tab) {
+  return tab?.title?.trim() || tab?.url || "New tab";
+}
+
+function windowNicknameKey(id) {
+  return `windowNickname:${id}`;
+}
+
+async function getWindowNicknames(windows) {
+  const stored = await browser.storage.session.get(windows.map(window => windowNicknameKey(window.id)));
+  return new Map(windows.map(({ id }) => [id, stored[windowNicknameKey(id)]]));
+}
+
+function windowLabel(nickname, fallback) {
+  return nickname ? `◆ ${nickname}` : fallback;
+}
+
+function safeMenuTitle(title) {
+  return title.slice(0, 100).replaceAll("&", "&&").replaceAll("%s", "% s");
+}
+
+// An exact hostname ignores every path on that host. Patterns with a scheme or a
+// path can match a narrower URL and preserve case in paths, queries, and fragments.
+function createIgnoreMatcher(patterns) {
+  const rules = (Array.isArray(patterns) ? patterns : [])
+    .filter(pattern => typeof pattern === "string" && pattern.trim())
+    .map(pattern => {
+      const value = pattern.trim();
+      const authority = value.match(/^(?:[^/]*:\/\/)?[^/?#]*/)[0];
+      const tail = value.slice(authority.length);
+      return {
+        full: authority.includes("://"),
+        withPath: Boolean(tail),
+        withPort: !authority.includes("://") && authority.includes(":"),
+        parts: (authority.toLowerCase() + tail).split(/\*+/)
+      };
+    });
+
+  return value => {
+    if (!rules.length || !value) return false;
+    let url;
+    try {
+      url = new URL(value);
+    } catch {
+      return false;
+    }
+    return rules.some(({ full, withPath, withPort, parts }) => {
+      if (full) return matchesWildcard(url.href, parts);
+      if (!url.hostname) return false;
+      const host = withPort || withPath ? url.host : url.hostname;
+      const text = withPath ? host + url.pathname + url.search + url.hash : host;
+      return matchesWildcard(text, parts);
+    });
+  };
+}
+
+function matchesWildcard(text, parts) {
+  if (parts.length === 1) return text === parts[0];
+  const prefix = parts[0];
+  const suffix = parts.at(-1);
+  const end = text.length - suffix.length;
+  if (!text.startsWith(prefix) || !text.endsWith(suffix) || prefix.length > end) return false;
+
+  // Match literal pieces in order to avoid regex backtracking on user-entered rules.
+  let start = prefix.length;
+  for (const piece of parts.slice(1, -1)) {
+    const index = text.indexOf(piece, start);
+    if (index < 0 || index + piece.length > end) return false;
+    start = index + piece.length;
+  }
+  return true;
+}
+
+function openTool(view, incognito, query = {}) {
+  const url = new URL(browser.runtime.getURL("tools.html"));
+  url.search = new URLSearchParams({ view, ...query });
+  const sizes = {
+    nicknames: [490, 460],
+    ignored: [470, 380],
+    duplicates: [680, 620],
+    sort: [310, 460],
+    bookmarks: [360, 370],
+    confirm: [380, 260]
+  };
+  const [width, height] = sizes[view];
+  return browser.windows.create({ url: url.href, incognito, type: "popup", width, height });
+}

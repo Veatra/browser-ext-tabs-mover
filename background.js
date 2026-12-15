@@ -1,21 +1,3 @@
-const NORMAL_WINDOWS = { windowTypes: ["normal"] };
-
-function getHostname(url) {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return "";
-  }
-}
-
-// Keep the existing domain grouping heuristic, including common suffixes such as co.uk.
-function getBaseDomain(hostname) {
-  const parts = hostname.split(".");
-  if (parts.length <= 2 || /^(?:\d{1,3}\.){3}\d{1,3}$/.test(hostname)) return hostname;
-  const [suffix, secondLevel] = parts.slice(-2).reverse();
-  return parts.slice(suffix.length === 2 && secondLevel.length <= 3 ? -3 : -2).join(".");
-}
-
 async function getSelectedTabs(anchor) {
   const highlighted = await browser.tabs.query({ windowId: anchor.windowId, highlighted: true });
   return highlighted.some(tab => tab.id === anchor.id) ? highlighted : [anchor];
@@ -68,18 +50,14 @@ async function suspend(action, anchor, settings) {
   await discardTabs(tabs, anchor, action === "suspend-current");
 }
 
-function tabTitle(tab) {
-  return tab?.title?.trim() || tab?.url || "New tab";
-}
-
-async function reportMove(settings, moved, skipped, reasons = []) {
+async function reportMove(settings, message) {
   if (!settings.showMoveFeedback) return;
   try {
     await browser.notifications.create({
       type: "basic",
       iconUrl: browser.runtime.getURL("icons/tab-mover-48.png"),
       title: "Native Tab Suspender & Mover",
-      message: [`${moved} moved, ${skipped} skipped.`, ...reasons].join(" ")
+      message
     });
   } catch (error) {
     console.warn("Could not display move feedback", error);
@@ -89,7 +67,8 @@ async function reportMove(settings, moved, skipped, reasons = []) {
 async function moveBatch(tabs, destination) {
   if (!tabs.length) return [];
   try {
-    return await browser.tabs.move(tabs.map(tab => tab.id), destination);
+    const result = await browser.tabs.move(tabs.map(tab => tab.id), destination);
+    return Array.isArray(result) ? result : [result];
   } catch (error) {
     // Firefox can reject after moving part of a batch. Check each tab before retrying.
     console.warn("Batch tab move failed", error);
@@ -98,7 +77,8 @@ async function moveBatch(tabs, destination) {
       try {
         let tab = await browser.tabs.get(original.id);
         if (tab.windowId === original.windowId) {
-          [tab] = await browser.tabs.move(original.id, destination);
+          const result = await browser.tabs.move(original.id, destination);
+          tab = Array.isArray(result) ? result[0] : result;
         }
         if (tab?.windowId === destination.windowId) moved.push(tab);
       } catch (tabError) {
@@ -109,35 +89,36 @@ async function moveBatch(tabs, destination) {
   }
 }
 
-async function moveTabs(tabs, targetId, settings) {
-  const candidates = tabs.filter(tab => tab.windowId !== targetId);
-  const pinned = candidates.filter(tab => tab.pinned);
-  const unpinned = candidates.filter(tab => !tab.pinned);
-  const movablePinned = settings.ignorePinnedMove ? [] : pinned;
-  const eligible = [...movablePinned, ...unpinned];
-  const alreadyThere = tabs.length - candidates.length;
-  // Firefox ignores moves that place pinned tabs outside the pinned section.
-  const movedPinned = await moveBatch(movablePinned, { windowId: targetId, index: 0 });
-  const movedUnpinned = await moveBatch(unpinned, { windowId: targetId, index: -1 });
-  const moved = new Map([...movedPinned, ...movedUnpinned].map(tab => [tab.id, tab]));
-
-  let unloadSkipped = 0;
-  for (const original of eligible) {
+async function preserveUnloaded(originals, moved, targetId, unloadAfterMove) {
+  let skipped = 0;
+  for (const original of originals) {
     const tab = moved.get(original.id);
-    if (!tab || tab.discarded || !(original.discarded || settings.unloadAfterMove)) continue;
+    if (!tab || tab.discarded || !(original.discarded || unloadAfterMove)) continue;
     try {
       const current = await browser.tabs.get(tab.id);
       if (current.windowId !== targetId || current.active) {
-        unloadSkipped++;
+        skipped++;
       } else if (!current.discarded) {
         await browser.tabs.discard(tab.id);
-        if (!(await browser.tabs.get(tab.id)).discarded) unloadSkipped++;
+        if (!(await browser.tabs.get(tab.id)).discarded) skipped++;
       }
     } catch {
-      unloadSkipped++;
+      skipped++;
     }
   }
+  return skipped;
+}
 
+async function moveTabs(tabs, targetId, settings) {
+  const pinned = tabs.filter(tab => tab.pinned);
+  const unpinned = tabs.filter(tab => !tab.pinned);
+  // Firefox ignores moves that place pinned tabs outside the pinned section.
+  const movedPinned = await moveBatch(pinned, { windowId: targetId, index: 0 });
+  const movedUnpinned = await moveBatch(unpinned, { windowId: targetId, index: -1 });
+  const moved = new Map([...movedPinned, ...movedUnpinned].map(tab => [tab.id, tab]));
+
+  const undoSaved = await rememberWindowMove(tabs, targetId, moved);
+  const unloadSkipped = await preserveUnloaded(tabs, moved, targetId, settings.unloadAfterMove);
   if (moved.size && settings.focusTargetWindowOnMove) {
     try {
       await browser.windows.update(targetId, { focused: true });
@@ -147,53 +128,56 @@ async function moveTabs(tabs, targetId, settings) {
   }
 
   const reasons = [];
-  if (settings.ignorePinnedMove && pinned.length) reasons.push(`${pinned.length} pinned.`);
-  if (alreadyThere) reasons.push(`${alreadyThere} already in destination.`);
-  if (eligible.length > moved.size) reasons.push("Firefox could not move some tabs.");
+  if (tabs.length > moved.size) reasons.push("Firefox could not move some tabs.");
+  if (!undoSaved) reasons.push("Undo is unavailable for this move.");
   if (unloadSkipped) reasons.push(`Unload skipped for ${unloadSkipped} moved tabs.`);
-  await reportMove(settings, moved.size, tabs.length - moved.size, reasons);
-  return moved;
+  return { moved: moved.size, movedTabs: moved, reasons };
 }
 
-async function moveToNewWindow(anchor, tabs, settings) {
-  const eligible = tabs.filter(tab => !(settings.ignorePinnedMove && tab.pinned));
-  if (!eligible.length) {
-    await reportMove(settings, 0, tabs.length, tabs.length ? ["Pinned tabs were skipped."] : []);
-    return;
-  }
-  const previous = settings.focusTargetWindowOnMove ? null : await browser.windows.getLastFocused();
-  const created = await browser.windows.create({
-    url: "about:blank",
-    incognito: anchor.incognito ?? false,
-    focused: settings.focusTargetWindowOnMove
-  });
+function createBlankWindow(incognito, focused) {
+  return browser.windows.create({ url: "about:blank", incognito, focused });
+}
+
+async function finishBlankWindow(created, candidates, moved, keepBlank, previousId) {
   try {
     const placeholder = created.tabs?.[0];
-    const moved = await moveTabs(tabs, created.id, settings);
-    if (!placeholder) return;
-
-    // Keep a blank tab active when opening a moved tab would undo unloading.
-    const loaded = !settings.unloadAfterMove && eligible.find(tab => !tab.discarded && moved.has(tab.id));
-    const destinationTabs = await browser.tabs.query({ windowId: created.id });
-    const blank = destinationTabs.find(tab => tab.id === placeholder.id && tab.url === "about:blank");
-    if (loaded && blank?.active && destinationTabs.some(tab => tab.id === loaded.id)) {
-      await browser.tabs.update(loaded.id, { active: true });
-      await browser.tabs.remove(placeholder.id);
-    } else if (!moved.size && blank && destinationTabs.length === 1) {
-      await browser.windows.remove(created.id);
-    }
-  } finally {
-    // Firefox can focus a newly created window even when focused is false.
-    if (previous) {
-      const current = await browser.windows.getLastFocused();
-      if (current.id === created.id) {
-        try {
-          await browser.windows.update(previous.id, { focused: true });
-        } catch {
-          // The source window may have closed when its last tab moved.
-        }
+    if (placeholder) {
+      // Keep a blank tab active when opening a moved tab would undo unloading.
+      const loaded = !keepBlank && candidates.find(tab => !tab.discarded && moved.has(tab.id));
+      const destinationTabs = await browser.tabs.query({ windowId: created.id });
+      const blank = destinationTabs.find(tab => tab.id === placeholder.id && tab.url === "about:blank");
+      if (loaded && blank?.active && destinationTabs.some(tab => tab.id === loaded.id)) {
+        await browser.tabs.update(loaded.id, { active: true });
+        await browser.tabs.remove(blank.id);
+      } else if (!moved.size && blank && destinationTabs.length === 1) {
+        await browser.windows.remove(created.id);
       }
     }
+  } catch {
+    console.warn("Could not finish setting up the destination window");
+  } finally {
+    // Firefox can focus a newly created window even when focused is false.
+    if (previousId !== undefined) {
+      try {
+        const current = await browser.windows.getLastFocused();
+        if (current.id === created.id) await browser.windows.update(previousId, { focused: true });
+      } catch {
+        // The source window may have closed when its last tab moved.
+      }
+    }
+  }
+}
+
+async function moveToNewWindow(tabs, incognito, settings) {
+  const previous = settings.focusTargetWindowOnMove ? null : await browser.windows.getLastFocused();
+  const created = await createBlankWindow(incognito, settings.focusTargetWindowOnMove);
+  let moved = new Map();
+  try {
+    const result = await moveTabs(tabs, created.id, settings);
+    moved = result.movedTabs;
+    return result;
+  } finally {
+    await finishBlankWindow(created, tabs, moved, settings.unloadAfterMove, previous?.id);
   }
 }
 
@@ -205,24 +189,24 @@ async function moveAdjacent(anchor, direction, wholeWindow, settings) {
   const compatible = windows.filter(window => window.incognito === anchor.incognito).sort((a, b) => a.id - b.id);
   const index = compatible.findIndex(window => window.id === anchor.windowId);
   const target = index < 0 ? undefined : compatible[index + direction];
-  if (target) return moveTabs(tabs, target.id, settings);
-  if (index >= 0 && direction > 0) return moveToNewWindow(anchor, tabs, settings);
-  await reportMove(settings, 0, tabs.length, ["No previous window."]);
+  const bulk = wholeWindow || tabs.length > 1;
+  if (target) return windowMove(anchor, tabs, target.id, settings, bulk);
+  if (index >= 0 && direction > 0) return windowMove(anchor, tabs, null, settings, bulk);
+  await reportMove(settings, `0 moved, ${tabs.length} skipped. No previous window.`);
 }
 
 async function moveToWindow(anchor, scope, targetId, settings) {
   if (scope === "selected") {
-    await moveTabs(await getSelectedTabs(anchor), targetId, settings);
-    return;
+    return windowMove(anchor, await getSelectedTabs(anchor), targetId, settings);
   }
   const hostname = getHostname(anchor.url);
   if (!hostname) return;
   const group = scope.startsWith("domain") ? getBaseDomain : value => value;
   const key = group(hostname);
-  const query = scope.endsWith("local") ? { windowId: anchor.windowId } : {};
+  const query = scope.endsWith("local") ? { windowId: anchor.windowId } : { windowType: "normal" };
   const tabs = await browser.tabs.query(query);
-  await moveTabs(tabs.filter(tab => tab.incognito === anchor.incognito && group(getHostname(tab.url)) === key),
-    targetId, settings);
+  const matching = tabs.filter(tab => group(getHostname(tab.url)) === key);
+  return windowMove(anchor, matching, targetId, settings, true);
 }
 
 const UNLOAD_MENUS = [
@@ -286,7 +270,8 @@ async function applyTabOrder(tabs, selected, compare) {
       const from = selected.has(expected.id) ? tabs.findIndex(tab => tab.id === expected.id) : index;
       const to = positions.get(tabs[from].id);
       const destination = firstIndex + to;
-      const [moved] = await browser.tabs.move(tabs[from].id, { index: destination });
+      const result = await browser.tabs.move(tabs[from].id, { index: destination });
+      const moved = Array.isArray(result) ? result[0] : result;
       if (moved?.index !== destination || moved.windowId !== tabs[from].windowId) return false;
 
       const [tab] = tabs.splice(from, 1);
@@ -298,14 +283,40 @@ async function applyTabOrder(tabs, selected, compare) {
 
 const sortingWindows = new Set();
 
-async function sortTabs(anchor, compare) {
+async function changeTabOrder(anchor, action) {
   if (sortingWindows.has(anchor.windowId)) return;
   sortingWindows.add(anchor.windowId);
   try {
-    await sortWindowTabs(anchor, compare);
+    await action();
   } finally {
     sortingWindows.delete(anchor.windowId);
   }
+}
+
+function sortTabs(anchor, compare) {
+  return changeTabOrder(anchor, () => sortWindowTabs(anchor, compare));
+}
+
+function groupTabsBySite(anchor) {
+  return changeTabOrder(anchor, async () => {
+    const selected = await getSelectedTabs(anchor);
+    if (selected.length < 2) return;
+    const sites = new Map();
+    for (const tab of selected) {
+      const site = getBaseDomain(getHostname(tab.url));
+      if (!site || tab.pinned || tab.splitViewId >= 0) continue;
+      if (!sites.has(site)) sites.set(site, []);
+      sites.get(site).push(tab.id);
+    }
+    for (const [title, tabIds] of sites) {
+      try {
+        const groupId = await browser.tabs.group({ tabIds, createProperties: { windowId: anchor.windowId } });
+        await browser.tabGroups.update(groupId, { title });
+      } catch {
+        console.warn("Could not group selected tabs by site");
+      }
+    }
+  });
 }
 
 async function sortWindowTabs(anchor, compare) {
@@ -357,7 +368,8 @@ function menuItems(entries, contexts) {
 }
 
 async function buildMenus() {
-  const { enablePageContextMenu, showSortMenu } = await browser.storage.local.get(DEFAULT_SETTINGS);
+  const { enablePageContextMenu, showSortMenu, showGroupBySite, bookmarkMovesEnabled } =
+    await browser.storage.local.get(DEFAULT_SETTINGS);
   const contexts = enablePageContextMenu ? [...TAB_CONTEXT, ...PAGE_CONTEXTS] : TAB_CONTEXT;
   await browser.menus.removeAll();
   await browser.storage.session.remove(DYNAMIC_MENU_KEY);
@@ -377,6 +389,18 @@ async function buildMenus() {
       { id: "sort-tabs", title: "Sort Tabs", contexts },
       ...menuItems(SORT_OPTIONS.map(([id, title]) => [`sort:${id}`, title]), contexts)
         .map(item => ({ ...item, parentId: "sort-tabs" }))
+    ] : []),
+    ...(showGroupBySite && supportsTabGroups() ? [
+      { id: "group-by-site", title: "Group Selected Tabs by Site", contexts: TAB_CONTEXT }
+    ] : []),
+    ...(bookmarkMovesEnabled ? [
+      { id: "before-bookmarks", type: "separator", contexts },
+      { id: "move-to-bookmarks", title: "Move Tabs to Bookmarks", contexts },
+      ...menuItems([
+        ["bookmark-existing", "Choose Existing Folder"],
+        ["bookmark-domain", "By Domain"],
+        ["bookmark-date", "By Date"]
+      ], contexts).map(item => ({ ...item, parentId: "move-to-bookmarks" }))
     ] : [])
   ];
   await Promise.all(items.map(createMenu));
@@ -390,18 +414,21 @@ function refreshStaticMenus() {
 browser.runtime.onInstalled.addListener(refreshStaticMenus);
 browser.runtime.onStartup.addListener(refreshStaticMenus);
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && (changes.enablePageContextMenu || changes.showSortMenu)) refreshStaticMenus();
+  if (area === "local" &&
+      (changes.enablePageContextMenu || changes.showSortMenu || changes.showGroupBySite || changes.bookmarkMovesEnabled)) {
+    refreshStaticMenus();
+  }
 });
 
 function tabCount(count) {
   return count === 1 ? "Tab" : `${count} Tabs`;
 }
 
-function countDomainTabs(tabs, hostname, domain, anchor, settings) {
+function countDomainTabs(tabs, hostname, domain, anchor, settings, ignored) {
   const counts = { "domain-local": 0, "host-local": 0, "domain-global": 0, "host-global": 0 };
   if (!hostname) return counts;
   for (const tab of tabs) {
-    if (tab.incognito !== anchor.incognito || (settings.ignorePinnedMove && tab.pinned)) continue;
+    if (tab.incognito !== anchor.incognito || (settings.ignorePinnedMove && tab.pinned) || ignored(tab.url)) continue;
     const host = getHostname(tab.url);
     const local = tab.windowId === anchor.windowId;
     if (getBaseDomain(host) === domain) {
@@ -416,7 +443,7 @@ function countDomainTabs(tabs, hostname, domain, anchor, settings) {
   return counts;
 }
 
-async function updateDestinations(items, stored, contexts) {
+async function updateDestinations(items, stored) {
   const current = Object.fromEntries(items.map(({ id, title, visible }) => [id, { title, visible }]));
   const next = { ...stored };
   let changed = false;
@@ -429,7 +456,7 @@ async function updateDestinations(items, stored, contexts) {
       console.warn("Could not remove menu destination", error);
     }
   });
-  const updates = items.map(async ({ id, parentId, title, visible }) => {
+  const updates = items.map(async ({ id, parentId, title, visible, contexts }) => {
     try {
       const previous = stored[id];
       if (!previous) await createMenu({ id, parentId, title, visible, contexts });
@@ -466,12 +493,14 @@ async function updateShownMenu(info, anchor, generation) {
   const highlighted = currentTabs.filter(tab => tab.highlighted);
   const withinSelection = highlighted.some(tab => tab.id === anchor.id);
   const selected = withinSelection ? highlighted : [anchor];
+  const ignored = createIgnoreMatcher(settings.bulkIgnorePatterns);
   const movable = tab => !settings.ignorePinnedMove || !tab.pinned;
-  const count = selected.filter(movable).length;
-  const allCount = currentTabs.filter(movable).length;
+  const bulkMovable = tab => movable(tab) && !ignored(tab.url);
+  const count = selected.filter(selected.length > 1 ? bulkMovable : movable).length;
+  const allCount = currentTabs.filter(bulkMovable).length;
   const allTabs = allCount > 1 ? `All ${allCount} Tabs` : "All Tabs";
   const unloadable = tab => !tab.discarded && (!settings.ignorePinnedSuspend || !tab.pinned);
-  const counts = countDomainTabs(tabs, hostname, domain, anchor, settings);
+  const counts = countDomainTabs(tabs, hostname, domain, anchor, settings, ignored);
   const next = source === compatible.length - 1 ? "New Window" : "Next Window";
 
   const updates = [
@@ -486,6 +515,12 @@ async function updateShownMenu(info, anchor, generation) {
     updates.push(["sort-tabs", {
       title: highlighted.length > 1 ? `Sort ${highlighted.length} Selected Tabs` : `Sort ${tabCount(currentTabs.length)}`,
       enabled: highlighted.length > 1 ? withinSelection : currentTabs.length > 1
+    }]);
+  }
+  if (settings.showGroupBySite && supportsTabGroups() && info.contexts.includes("tab")) {
+    updates.push(["group-by-site", {
+      enabled: withinSelection && selected.length > 1 &&
+        selected.some(tab => !tab.pinned && !(tab.splitViewId >= 0) && getHostname(tab.url))
     }]);
   }
   if (settings.enablePageContextMenu && !info.contexts.includes("tab")) {
@@ -516,18 +551,36 @@ async function updateShownMenu(info, anchor, generation) {
 
   // The unfiltered query already contains active titles. For internal pages,
   // query only active tabs in the other windows instead of scanning every tab.
-  const activeTabs = hostname ? tabs.filter(tab => tab.active) : await browser.tabs.query({ active: true });
+  const bookmarkable = settings.bookmarkMovesEnabled &&
+    selected.some(tab => tab.url && (selected.length > 1 ? bulkMovable(tab) : movable(tab)));
+  const [activeTabs, nicknames, folders] = await Promise.all([
+    hostname ? tabs.filter(tab => tab.active) : browser.tabs.query({ active: true }),
+    getWindowNicknames(compatible),
+    bookmarkable ? listBookmarkFolders(settings).catch(() => []) : []
+  ]);
   if (generation !== shownMenu) return;
   const titles = new Map(activeTabs.map(tab => [tab.windowId, tabTitle(tab)]));
   const contexts = settings.enablePageContextMenu ? [...TAB_CONTEXT, ...PAGE_CONTEXTS] : TAB_CONTEXT;
   const items = destinations.flatMap(parentId => compatible.map(window => ({
     id: `destination:${parentId}:${window.id}`,
     parentId,
-    title: (titles.get(window.id) || "New tab").slice(0, 100).replaceAll("&", "&&").replaceAll("%s", "% s"),
-    visible: window.id !== anchor.windowId || parentId.endsWith("global")
+    title: safeMenuTitle(windowLabel(nicknames.get(window.id), titles.get(window.id) || "New tab")),
+    visible: window.id !== anchor.windowId || parentId.endsWith("global"),
+    contexts
   })));
+  if (settings.bookmarkMovesEnabled) {
+    updates.push(["move-to-bookmarks", { enabled: bookmarkable }],
+      ["bookmark-existing", { enabled: folders.length > 0 }]);
+    items.push(...folders.map(folder => ({
+      id: `bookmark-folder:${folder.id}`,
+      parentId: "bookmark-existing",
+      title: safeMenuTitle(folder.title || "Unnamed folder"),
+      visible: true,
+      contexts
+    })));
+  }
   await Promise.all([
-    updateDestinations(items, stored[DYNAMIC_MENU_KEY], contexts),
+    updateDestinations(items, stored[DYNAMIC_MENU_KEY]),
     Promise.all(updates.map(([id, properties]) => browser.menus.update(id, properties)))
   ]);
   if (generation === shownMenu) await browser.menus.refresh();
@@ -541,22 +594,46 @@ browser.menus.onShown.addListener((info, anchor) => {
 
 browser.menus.onHidden.addListener(() => ++shownMenu);
 
+function queueAnchorMove(anchor, action) {
+  return queueMove(async () => {
+    const current = await browser.tabs.get(anchor.id);
+    if (current.windowId === anchor.windowId && current.url === anchor.url) return action(current);
+  });
+}
+
+function bookmarkMove(anchor, mode, folderId, settings) {
+  return queueAnchorMove(anchor, async current => {
+    const tabs = await getSelectedTabs(current);
+    const request = { type: "bookmark", mode, folderId, bulk: tabs.length > 1, incognito: current.incognito };
+    return prepareMove(request, tabs, settings);
+  });
+}
+
 async function runAction(action, anchor) {
   if (!anchor) return;
   const settings = await browser.storage.local.get(DEFAULT_SETTINGS);
   if (UNLOAD_MENUS.some(([id]) => id === action)) return suspend(action, anchor, settings);
   if (ADJACENT_MENUS.some(([id]) => id === action) || WINDOW_MENUS.some(([id]) => id === action)) {
-    return moveAdjacent(anchor, action.endsWith("prev") ? -1 : 1, action.startsWith("move-window-"), settings);
+    return queueAnchorMove(anchor, current =>
+      moveAdjacent(current, action.endsWith("prev") ? -1 : 1, action.startsWith("move-window-"), settings));
   }
   if (action.startsWith("destination:")) {
     const [, scope, target] = action.split(":");
     if (scope === "selected" || DOMAIN_MENUS.some(([id]) => id === scope)) {
-      return moveToWindow(anchor, scope, Number(target), settings);
+      return queueAnchorMove(anchor, current => moveToWindow(current, scope, Number(target), settings));
     }
   }
   if (settings.showSortMenu && action.startsWith("sort:")) {
     const option = SORT_OPTIONS.find(([id]) => action === `sort:${id}`);
     if (option) return sortTabs(anchor, option[2]);
+  }
+  if (settings.showGroupBySite && action === "group-by-site" && supportsTabGroups()) return groupTabsBySite(anchor);
+  if (settings.bookmarkMovesEnabled) {
+    if (action === "bookmark-domain") return bookmarkMove(anchor, "domain", null, settings);
+    if (action === "bookmark-date") return bookmarkMove(anchor, "date", null, settings);
+    if (action.startsWith("bookmark-folder:")) {
+      return bookmarkMove(anchor, "folder", action.slice("bookmark-folder:".length), settings);
+    }
   }
 }
 
@@ -577,11 +654,85 @@ const SHORTCUT_ACTIONS = {
 
 browser.commands.onCommand.addListener(async (command, tab) => {
   const action = SHORTCUT_ACTIONS[command];
-  if (!action) return;
+  if (!action && command !== "open-sort-menu" && command !== "open-bookmark-menu") return;
   try {
     const [anchor] = tab ? [tab] : await browser.tabs.query({ active: true, lastFocusedWindow: true });
-    await runAction(action, anchor);
+    if (!anchor) return;
+    if (action) return await runAction(action, anchor);
+    const view = command === "open-sort-menu" ? "sort" : "bookmarks";
+    if (view === "bookmarks" && !(await browser.storage.local.get(DEFAULT_SETTINGS)).bookmarkMovesEnabled) return;
+    await openTool(view, anchor.incognito, { anchor: anchor.id, source: anchor.windowId });
   } catch (error) {
     logActionError(error);
   }
+});
+
+async function moveDuplicates(message, incognito) {
+  const { host, order, amount, targetId } = message;
+  if ((host !== null && typeof host !== "string") ||
+      !["first", "last", "oldest", "newest"].includes(order) ||
+      !["one", "all"].includes(amount) || (targetId !== null && !Number.isInteger(targetId))) {
+    throw new Error("Invalid duplicate move options.");
+  }
+  const [settings, tabs, { groupDuplicateTabs, pickDuplicateTabs }] = await Promise.all([
+    browser.storage.local.get(DEFAULT_SETTINGS),
+    browser.tabs.query({ windowType: "normal" }),
+    import(browser.runtime.getURL("duplicates.js"))
+  ]);
+  const byHost = groupDuplicateTabs(tabs.filter(tab => tab.incognito === incognito));
+  const groups = host === null ? [...byHost.values()].flat() : byHost.get(host) ?? [];
+  const selected = pickDuplicateTabs(groups, order, amount, tab =>
+    tab.windowId !== targetId && (!settings.ignorePinnedMove || !tab.pinned));
+  if (!selected.length) return { message: "No eligible duplicates to move to that window." };
+  return windowMove({ incognito }, selected, targetId, settings, true);
+}
+
+async function runShortcutTool(view, message, params, incognito) {
+  if (view === "sort" && message.action === "options") {
+    return { options: SORT_OPTIONS.map(([id, title]) => ({ id, title })) };
+  }
+  const anchorId = Number(params.get("anchor"));
+  const sourceId = Number(params.get("source"));
+  const anchor = await browser.tabs.get(anchorId).catch(() => null);
+  if (!anchor || anchor.windowId !== sourceId || anchor.incognito !== incognito) {
+    return { message: "The original tab is no longer in that window." };
+  }
+  if (view === "sort" && message.action === "sort") {
+    const option = SORT_OPTIONS.find(([id]) => id === message.option);
+    if (!option) return { message: "Choose a sort option." };
+    await sortTabs(anchor, option[2]);
+    return { close: true };
+  }
+  if (view === "bookmarks") {
+    const settings = await browser.storage.local.get(DEFAULT_SETTINGS);
+    if (!settings.bookmarkMovesEnabled) return { message: "Bookmark moves are disabled." };
+    if (message.action === "options") {
+      const folders = await listBookmarkFolders(settings).catch(() => []);
+      return { folders };
+    }
+    if (message.action === "bookmark" && ["folder", "domain", "date"].includes(message.mode)) {
+      return (await bookmarkMove(anchor, message.mode, message.folderId, settings)) ??
+        { message: "The original tab changed before the move." };
+    }
+  }
+  return { message: "This action is unavailable." };
+}
+
+browser.runtime.onMessage.addListener((message, sender) => {
+  if (!message || sender.id !== browser.runtime.id) return undefined;
+  if (sender.url === browser.runtime.getURL("options.html") && message.action === "undo" &&
+      typeof message.incognito === "boolean") {
+    return queueMove(() => undoWindowMove(message.incognito));
+  }
+
+  if (!sender.url || sender.url.split("?")[0] !== browser.runtime.getURL("tools.html") || !sender.tab) return undefined;
+  const params = new URL(sender.url).searchParams;
+  const view = params.get("view");
+  const incognito = sender.tab.incognito;
+  if (view === "duplicates" && message.action === "move") return queueMove(() => moveDuplicates(message, incognito));
+  if (view === "confirm" && ["details", "confirm", "cancel"].includes(message.action)) {
+    return queueMove(() => resolveConfirmation(incognito, params.get("token"), message.action));
+  }
+  if (view === "sort" || view === "bookmarks") return runShortcutTool(view, message, params, incognito);
+  return undefined;
 });

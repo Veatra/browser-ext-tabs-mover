@@ -29,7 +29,26 @@
     }
 
     h1 { margin: 0 0 7px; font-size: 15px; }
-    .setting:hover { background: var(--hover); }
+    .tools {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+      margin-bottom: 10px;
+    }
+
+    button, select, input:not([type="checkbox"]) {
+      min-width: 0;
+      color: inherit;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 5px 7px;
+      font: inherit;
+    }
+
+    button, summary { cursor: pointer; }
+    button:hover:enabled, summary:hover, .setting:hover { background: var(--hover); }
+    button:disabled, select:disabled, input:disabled { opacity: .6; cursor: default; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
     .settings-list {
@@ -56,10 +75,21 @@
     .status { color: var(--muted); margin: 7px 0 0; font-size: 12px; }
     .status:empty { margin: 0; }
 
+    details { margin-top: 6px; }
+    summary { padding: 5px 8px; border-radius: 7px; font-weight: 600; }
+    details .setting { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    details input[type="checkbox"] { justify-self: end; }
+    .hint { margin: 4px 8px 7px; color: var(--muted); font-size: 12px; }
   </style>
 </head>
 <body>
   <main>
+    <div class="tools" aria-label="Tab tools">
+      <button type="button" data-tool="nicknames">Window nicknames</button>
+      <button type="button" data-tool="ignored">Ignored sites</button>
+      <button type="button" data-tool="duplicates">Duplicate tabs</button>
+      <button type="button" id="undo-move">Undo last window move</button>
+    </div>
     <h1>Settings</h1>
     <div class="settings-list">
       <label class="setting">Show right-click menu on webpages<input type="checkbox" id="opt-page-context"></label>
@@ -69,10 +99,37 @@
       <label class="setting">Unload tabs after moving<input type="checkbox" id="opt-unload-move"></label>
       <label class="setting">Show move feedback<input type="checkbox" id="opt-move-feedback"></label>
       <label class="setting">Show Sort Tabs in the right-click menu<input type="checkbox" id="opt-sort-menu"></label>
+      <label class="setting">Show Group Selected Tabs by Site<input type="checkbox" id="opt-group-site"></label>
     </div>
+    <details class="settings-list">
+      <summary>Bulk move limit</summary>
+      <label class="setting">Maximum tabs<input id="opt-move-limit" type="number" min="1" step="1"></label>
+      <label class="setting">Above the limit
+        <select id="opt-move-mode">
+          <option value="ignore">Ignore limit</option>
+          <option value="confirm">Ask before moving</option>
+          <option value="limit">Move up to the limit</option>
+        </select>
+      </label>
+    </details>
+    <details class="settings-list" id="bookmark-settings">
+      <summary>Bookmarks</summary>
+      <label class="setting">Enable bookmark moves<input type="checkbox" id="opt-bookmark-enabled"></label>
+      <label class="setting">Use a parent folder<input type="checkbox" id="opt-bookmark-use-parent"></label>
+      <label class="setting">Parent folder
+        <select id="opt-bookmark-parent" disabled>
+          <option value="">Tab Mover (automatic)</option>
+        </select>
+      </label>
+      <p class="hint">With the parent turned off, folders are saved directly in the Bookmarks Menu.</p>
+      <label class="setting">Date folder format<input id="opt-bookmark-date" type="text" maxlength="64"
+        aria-describedby="date-format-hint"></label>
+      <p class="hint" id="date-format-hint">Use yyyy, mm and dd, for example dd.mm.yyyy.</p>
+    </details>
     <p class="status" id="save-status" role="status"></p>
   </main>
   <script src="settings.js"></script>
+  <script src="tab-utils.js"></script>
   <script src="options.js"></script>
 </body>
 </html>
