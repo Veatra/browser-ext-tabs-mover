@@ -1,7 +1,7 @@
 /*
  * tab-utils.js · 1.0.0
  * Shared tab, window, and site-pattern helpers for the background and toolbar tools.
- * Window nicknames use browser-session keys because Firefox window IDs are session-scoped.
+ * Firefox session restore keeps nicknames attached to their windows across restarts.
  */
 
 const NORMAL_WINDOWS = { windowTypes: ["normal"] };
@@ -26,13 +26,41 @@ function tabTitle(tab) {
   return tab?.title?.trim() || tab?.url || "New tab";
 }
 
-function windowNicknameKey(id) {
+const WINDOW_NICKNAME = "nickname";
+
+function legacyNicknameKey(id) {
   return `windowNickname:${id}`;
 }
 
+async function saveWindowNickname(id, nickname) {
+  if (nickname) {
+    await browser.sessions.setWindowValue(id, WINDOW_NICKNAME, nickname);
+  } else {
+    // Drop the legacy value first so a cleared nickname cannot be migrated again.
+    await browser.storage.session.remove(legacyNicknameKey(id));
+    await browser.sessions.removeWindowValue(id, WINDOW_NICKNAME);
+  }
+}
+
 async function getWindowNicknames(windows) {
-  const stored = await browser.storage.session.get(windows.map(window => windowNicknameKey(window.id)));
-  return new Map(windows.map(({ id }) => [id, stored[windowNicknameKey(id)]]));
+  if (!windows.length) return new Map();
+  const legacy = await browser.storage.session.get(windows.map(({ id }) => legacyNicknameKey(id)));
+  const entries = await Promise.all(windows.map(async ({ id }) => {
+    const key = legacyNicknameKey(id);
+    const previous = legacy[key];
+    try {
+      const nickname = await browser.sessions.getWindowValue(id, WINDOW_NICKNAME);
+      if (nickname !== undefined || !previous) return [id, nickname];
+      // Migrate only live window IDs from older builds. Session restore owns the
+      // new value, so a fresh window cannot inherit another window's nickname.
+      await saveWindowNickname(id, previous);
+      await browser.storage.session.remove(key);
+    } catch {
+      // A window can close while the destination menu is being populated.
+    }
+    return [id, previous];
+  }));
+  return new Map(entries);
 }
 
 function windowLabel(nickname, fallback) {

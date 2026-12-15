@@ -61,13 +61,10 @@ async function showNicknames() {
       event.preventDefault();
       input.disabled = save.disabled = true;
       try {
-        await browser.windows.get(window.id);
         const value = input.value.trim();
-        const key = windowNicknameKey(window.id);
-        if (value) await browser.storage.session.set({ [key]: value });
-        else await browser.storage.session.remove(key);
+        await saveWindowNickname(window.id, value);
         input.value = value;
-        status.textContent = value ? "Nickname saved for this browser session." : "Nickname cleared.";
+        status.textContent = value ? "Nickname saved." : "Nickname cleared.";
       } catch {
         status.textContent = "Could not save this nickname. The window may have closed.";
       } finally {
@@ -76,7 +73,7 @@ async function showNicknames() {
     });
     list.append(form);
   }
-  content.append(element("p", "Clear a nickname and save to use the active tab’s title.", "hint"), list);
+  content.append(element("p", "Nicknames follow windows restored by Firefox. Clear a nickname and save to use the active tab’s title.", "hint"), list);
   if (!windows.length) status.textContent = "No browser windows are available.";
 }
 

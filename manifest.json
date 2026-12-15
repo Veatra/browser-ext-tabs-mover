@@ -15,6 +15,7 @@
     "menus",
     "tabs",
     "storage",
+    "sessions",
     "notifications",
     "bookmarks",
     "tabGroups"

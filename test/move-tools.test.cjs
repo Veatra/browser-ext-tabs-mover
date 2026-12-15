@@ -28,7 +28,9 @@ function testContext(api = {}) {
   const browser = {
     storage: {
       session: {
-        async get(key) { return session.has(key) ? { [key]: session.get(key) } : {}; },
+        async get(keys) {
+          return Object.fromEntries([keys].flat().filter(key => session.has(key)).map(key => [key, session.get(key)]));
+        },
         async set(values) { for (const [key, value] of Object.entries(values)) session.set(key, value); },
         async remove(key) { session.delete(key); }
       },
@@ -54,7 +56,7 @@ function testContext(api = {}) {
   for (const file of ["settings.js", "tab-utils.js", "move-operations.js", "bookmark-moves.js"]) {
     vm.runInContext(readSource(file), context, { filename: file });
   }
-  const methods = vm.runInContext("({ createIgnoreMatcher, prepareMove, resolveConfirmation, archiveTabs, listBookmarkFolders })", context);
+  const methods = vm.runInContext("({ createIgnoreMatcher, prepareMove, resolveConfirmation, archiveTabs, listBookmarkFolders, getWindowNicknames, saveWindowNickname })", context);
   return { ...methods, session, local, plans, opened, tabs };
 }
 
@@ -218,4 +220,24 @@ test("the selected bookmark parent is a usable destination when it has no child 
   assert.deepEqual(closed, [tab.id]);
   children.push(child);
   assert.deepEqual(await displayedIds(), [child.id]);
+});
+
+test("window nickname migration stays scoped to live windows and clearing removes the value", async () => {
+  const values = new Map([[2, "Already saved"]]);
+  const { getWindowNicknames, saveWindowNickname, session } = testContext({
+    sessions: {
+      async getWindowValue(id) { return values.get(id); },
+      async setWindowValue(id, key, value) { values.set(id, value); },
+      async removeWindowValue(id) { values.delete(id); }
+    }
+  });
+  session.set("windowNickname:1", "Migrated");
+  session.set("windowNickname:2", "Older name");
+  const nicknames = await getWindowNicknames([{ id: 1 }, { id: 2 }, { id: 3 }]);
+  assert.equal(nicknames.get(1), "Migrated");
+  assert.equal(nicknames.get(2), "Already saved");
+  assert.equal(nicknames.get(3), undefined);
+  assert.equal(values.get(1), "Migrated");
+  await saveWindowNickname(2, "");
+  assert.equal((await getWindowNicknames([{ id: 2 }])).get(2), undefined);
 });

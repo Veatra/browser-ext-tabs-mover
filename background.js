@@ -110,6 +110,10 @@ async function preserveUnloaded(originals, moved, targetId, unloadAfterMove) {
 }
 
 async function moveTabs(tabs, targetId, settings) {
+  // Moving the last tab can close its source and make its Firefox session value
+  // inaccessible by window ID. Capture the nickname before moving any tabs.
+  const sourceWindows = [...new Set(tabs.map(tab => tab.windowId))].map(id => ({ id }));
+  const nicknames = await getWindowNicknames(sourceWindows).catch(() => new Map());
   const pinned = tabs.filter(tab => tab.pinned);
   const unpinned = tabs.filter(tab => !tab.pinned);
   // Firefox ignores moves that place pinned tabs outside the pinned section.
@@ -117,7 +121,7 @@ async function moveTabs(tabs, targetId, settings) {
   const movedUnpinned = await moveBatch(unpinned, { windowId: targetId, index: -1 });
   const moved = new Map([...movedPinned, ...movedUnpinned].map(tab => [tab.id, tab]));
 
-  const undoSaved = await rememberWindowMove(tabs, targetId, moved);
+  const undoSaved = await rememberWindowMove(tabs, targetId, moved, nicknames);
   const unloadSkipped = await preserveUnloaded(tabs, moved, targetId, settings.unloadAfterMove);
   if (moved.size && settings.focusTargetWindowOnMove) {
     try {

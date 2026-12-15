@@ -135,13 +135,14 @@ async function resolveConfirmation(incognito, token, action) {
   return result;
 }
 
-async function rememberWindowMove(originals, destination, moved) {
+async function rememberWindowMove(originals, destination, moved, nicknames) {
   if (!moved.size) return true;
   const key = moveStorageKey("undoMove", originals[0].incognito);
   const tabs = originals.filter(tab => moved.has(tab.id))
     .map(({ id, windowId, index, active }) => ({ id, windowId, index, active }));
   try {
-    await browser.storage.session.set({ [key]: { destination, tabs } });
+    const sourceNicknames = Object.fromEntries([...nicknames].filter(([, name]) => name));
+    await browser.storage.session.set({ [key]: { destination, tabs, sourceNicknames } });
     return true;
   } catch {
     // A prior action should not be offered as the undo of a newer move.
@@ -175,7 +176,8 @@ async function undoWindowMove(incognito) {
   for (const [windowId, originals] of byOrigin) {
     try {
       const result = await restoreOriginalWindow(
-        originals, compatible.has(windowId) ? windowId : undefined, record.destination, incognito, previous.id
+        originals, compatible.has(windowId) ? windowId : undefined, record.destination, incognito, previous.id,
+        record.sourceNicknames?.[windowId]
       );
       restored += result.restored;
       remaining.push(...result.remaining);
@@ -191,7 +193,7 @@ async function undoWindowMove(incognito) {
   return { message: `${restored} restored, ${skipped} unavailable or skipped.${retry}` };
 }
 
-async function restoreOriginalWindow(originals, windowId, fromId, incognito, previousId) {
+async function restoreOriginalWindow(originals, windowId, fromId, incognito, previousId, nickname) {
   const created = windowId === undefined ? await createBlankWindow(incognito, false) : null;
   const targetId = created?.id ?? windowId;
   const moved = new Map();
@@ -236,11 +238,9 @@ async function restoreOriginalWindow(originals, windowId, fromId, incognito, pre
       // second attempt at any tabs Firefox could only partially restore.
       const active = candidates.find(tab => tab.active && !tab.discarded);
       await finishBlankWindow(created, active ? [active] : candidates, moved, false, previousId);
-      if (moved.size) {
+      if (moved.size && nickname) {
         try {
-          const key = windowNicknameKey(originals[0].windowId);
-          const { [key]: nickname } = await browser.storage.session.get(key);
-          if (nickname) await browser.storage.session.set({ [windowNicknameKey(targetId)]: nickname });
+          await saveWindowNickname(targetId, nickname);
         } catch {
           console.warn("Could not restore the window nickname");
         }

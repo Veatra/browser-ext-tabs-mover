@@ -7,7 +7,7 @@ A Firefox extension for organizing tabs across windows, unloading tabs to free m
 | Feature | What you can do |
 | --- | --- |
 | Move tabs between windows | Move a tab, a selection, or an entire window’s tabs to the previous or next window. Moving forward from the last window opens a new one. Pick an existing window from the destination menu, or move tabs that share a domain or subdomain in the current window or across windows. |
-| Name windows | Set or clear nicknames from the toolbar popup. Named destinations show a small ◆ and keep their nicknames for the current Firefox session. |
+| Name windows | Set or clear nicknames from the toolbar popup. Named destinations show a small ◆ and keep their nicknames when Firefox restores those windows after a restart. |
 | Undo a move | Restore the last window move from the toolbar popup. Undo puts available tabs back in their original positions and can recreate a source window that closed. |
 | Protect sites during bulk moves | Add hostname and URL patterns in **Ignored sites**. Use `*` as a wildcard, for example `*.example.com` or `https://example.net/private/*`. |
 | Set a bulk move limit | The threshold starts at 50 tabs. Choose whether to ask before exceeding it, move only up to the threshold, or ignore it. **Ignore limit** is the default. |
