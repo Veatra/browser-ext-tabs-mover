@@ -225,22 +225,18 @@ async function showBookmarks() {
     return;
   }
   useTemplate("bookmark-tool");
-  const select = document.getElementById("bookmark-folder");
-  const existing = document.getElementById("archive-existing");
+  const controls = content.querySelector("fieldset");
+  const folderList = document.getElementById("bookmark-folders");
   const domain = document.getElementById("archive-domain");
   const date = document.getElementById("archive-date");
   const folderOnly = params.get("folderOnly") === "1";
-  domain.hidden = date.hidden = folderOnly;
-  status.textContent = message || (folderOnly && !folders.length ? "No existing folders are available here." : "");
+  document.getElementById("bookmark-generated").hidden = folderOnly;
+  status.textContent = message || (!folders.length ? "No existing folders are available here." : "");
 
-  for (const folder of folders) select.add(new Option(folder.title || "Unnamed folder", folder.id));
-  select.disabled = !folders.length;
-  select.addEventListener("change", () => { existing.disabled = !select.value; });
-
-  async function archive(mode) {
-    select.disabled = existing.disabled = domain.disabled = date.disabled = true;
+  async function archive(mode, folderId = null) {
+    controls.disabled = true;
     try {
-      const result = await browser.runtime.sendMessage({ action: "bookmark", mode, folderId: select.value });
+      const result = await browser.runtime.sendMessage({ action: "bookmark", mode, folderId });
       if (result.pending || (result.moved && !result.skipped)) {
         window.close();
       } else {
@@ -255,16 +251,16 @@ async function showBookmarks() {
     } catch {
       status.textContent = "Could not move the tabs to bookmarks.";
     } finally {
-      select.disabled = !folders.length;
-      existing.disabled = !select.value;
-      domain.disabled = date.disabled = false;
+      controls.disabled = false;
     }
   }
 
-  existing.addEventListener("click", () => void archive("folder"));
+  for (const folder of folders) {
+    folderList.append(button(folder.title || "Unnamed folder", () => void archive("folder", folder.id)));
+  }
   domain.addEventListener("click", () => void archive("domain"));
   date.addEventListener("click", () => void archive("date"));
-  if (folders.length) select.focus();
+  if (folders.length) folderList.firstElementChild.focus();
   else if (!folderOnly) domain.focus();
   else content.append(button("Close", () => window.close()));
 }
@@ -276,7 +272,8 @@ async function showConfirmation() {
     content.append(button("Close", () => window.close()));
     return;
   }
-  const verb = info.bookmark ? "Bookmark and close" : "Move";
+  let verb = "Move";
+  if (info.bookmark) verb = info.keepTabsOpen ? "Bookmark" : "Bookmark and close";
   status.textContent = `${verb} ${info.count} tabs? The limit is ${info.limit}.`;
   let answered = false;
   window.addEventListener("pagehide", () => {

@@ -75,6 +75,7 @@ async function prepareMove(request, tabs, settings, confirmed = false) {
       const token = crypto.randomUUID();
       const pending = {
         token, request, limit,
+        keepTabsOpen: request.type === "bookmark" && settings.bookmarkKeepTabsOpen === true,
         tabs: eligible.map(({ id, windowId, url }) => ({ id, windowId, url }))
       };
       await browser.storage.session.set({ [key]: pending });
@@ -115,7 +116,8 @@ async function prepareMove(request, tabs, settings, confirmed = false) {
       outcome = await moveTabs(candidates, target.id, settings);
     }
   }
-  const action = request.type === "bookmark" ? "bookmarked and closed" : "moved";
+  let action = "moved";
+  if (request.type === "bookmark") action = settings.bookmarkKeepTabsOpen ? "bookmarked" : "bookmarked and closed";
   const skipped = tabs.length - outcome.moved;
   const message = [
     `${outcome.moved} ${action}, ${skipped} skipped.`,
@@ -130,7 +132,10 @@ async function resolveConfirmation(incognito, token, action) {
   const { [key]: pending } = await browser.storage.session.get(key);
   if (!pending || pending.token !== token) return { message: "This confirmation has expired." };
   if (action === "details") {
-    return { count: pending.tabs.length, limit: pending.limit, bookmark: pending.request.type === "bookmark" };
+    return {
+      count: pending.tabs.length, limit: pending.limit,
+      bookmark: pending.request.type === "bookmark", keepTabsOpen: pending.keepTabsOpen
+    };
   }
   await browser.storage.session.remove(key);
   if (action === "cancel") return { cancelled: true };
@@ -143,6 +148,10 @@ async function resolveConfirmation(incognito, token, action) {
   ]);
   if (pending.request.type === "bookmark" && !settings.bookmarkMovesEnabled) {
     return { message: "Bookmark moves are disabled." };
+  }
+  if (pending.request.type === "bookmark" &&
+      Boolean(pending.keepTabsOpen) !== Boolean(settings.bookmarkKeepTabsOpen)) {
+    return { message: "The Keep tabs open setting changed. Start the bookmark move again." };
   }
   const positions = new Map(live.map(tab => [tab.id, tab]));
   const tabs = pending.tabs.flatMap(snapshot => {

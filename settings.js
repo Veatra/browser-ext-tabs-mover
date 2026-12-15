@@ -12,6 +12,8 @@ const DEFAULT_SETTINGS = {
   showGroupBySite: false,
   bookmarkMovesEnabled: true,
   bookmarkMenuFirst: false,
+  bookmarkFolderSubmenu: false,
+  bookmarkKeepTabsOpen: false,
   bookmarkUseParent: true,
   bookmarkParentId: "",
   bookmarkDateFormat: "yyyy-mm-dd"

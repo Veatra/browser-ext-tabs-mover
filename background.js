@@ -348,6 +348,8 @@ async function sortWindowTabs(anchor, compare) {
 }
 
 const DYNAMIC_MENU_KEY = "destinationMenus";
+const BOOKMARK_FOLDER_MENU_KEY = "bookmarkFolderMenus";
+const BOOKMARK_FOLDER_PREFIX = "bookmark-folder:";
 const TAB_CONTEXT = ["tab"];
 const PAGE_CONTEXTS = ["page", "link", "image", "video", "audio", "selection", "editable", "frame"];
 let menuQueue = Promise.resolve();
@@ -372,20 +374,25 @@ function menuItems(entries, contexts) {
 }
 
 async function buildMenus() {
-  const { enablePageContextMenu, showSortMenu, showGroupBySite, bookmarkMovesEnabled, bookmarkMenuFirst } =
-    await browser.storage.local.get(DEFAULT_SETTINGS);
+  const settings = await browser.storage.local.get(DEFAULT_SETTINGS);
+  const { enablePageContextMenu, showSortMenu, showGroupBySite, bookmarkMovesEnabled,
+    bookmarkMenuFirst, bookmarkFolderSubmenu } = settings;
   const contexts = enablePageContextMenu ? [...TAB_CONTEXT, ...PAGE_CONTEXTS] : TAB_CONTEXT;
   const bookmarkContexts = bookmarkMenuFirst ? [...TAB_CONTEXT, ...PAGE_CONTEXTS] : contexts;
   const bookmarkItems = bookmarkMovesEnabled ? [
     { id: "move-to-bookmarks", title: "Move Tabs to Bookmarks", contexts: bookmarkContexts },
     ...menuItems([
-      ["bookmark-existing", "Choose Existing Folder…"],
+      ["bookmark-existing", bookmarkFolderSubmenu ? "Choose Existing Folder" : "Choose Existing Folder…"],
       ["bookmark-domain", "By Domain"],
       ["bookmark-date", "By Date"]
-    ], bookmarkContexts).map(item => ({ ...item, parentId: "move-to-bookmarks" }))
+    ], bookmarkContexts).map(item => ({ ...item, parentId: "move-to-bookmarks" })),
+    ...(bookmarkFolderSubmenu ? [{
+      id: "bookmark-no-folders", parentId: "bookmark-existing",
+      title: "No existing folders available", contexts: bookmarkContexts, enabled: false
+    }] : [])
   ] : [];
   await browser.menus.removeAll();
-  await browser.storage.session.remove(DYNAMIC_MENU_KEY);
+  await browser.storage.session.remove([DYNAMIC_MENU_KEY, BOOKMARK_FOLDER_MENU_KEY]);
 
   const items = [
     ...(bookmarkItems.length && bookmarkMenuFirst ? [
@@ -414,6 +421,7 @@ async function buildMenus() {
     ] : [])
   ];
   await Promise.all(items.map(createMenu));
+  await refreshBookmarkFolderMenu(settings);
 }
 
 function refreshStaticMenus() {
@@ -426,7 +434,8 @@ browser.runtime.onStartup.addListener(refreshStaticMenus);
 browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" &&
       (changes.enablePageContextMenu || changes.showSortMenu || changes.showGroupBySite ||
-       changes.bookmarkMovesEnabled || changes.bookmarkMenuFirst)) {
+       changes.bookmarkMovesEnabled || changes.bookmarkMenuFirst || changes.bookmarkFolderSubmenu ||
+       changes.bookmarkUseParent || changes.bookmarkParentId)) {
     refreshStaticMenus();
   }
 });
@@ -454,7 +463,7 @@ function countDomainTabs(tabs, hostname, domain, anchor, settings, ignored) {
   return counts;
 }
 
-async function updateDestinations(items, stored) {
+async function updateDynamicMenuItems(items, stored, storageKey) {
   const current = Object.fromEntries(items.map(({ id, title, visible }) => [id, { title, visible }]));
   const next = { ...stored };
   let changed = false;
@@ -483,7 +492,33 @@ async function updateDestinations(items, stored) {
     }
   });
   await Promise.all([...removals, ...updates]);
-  if (changed) await browser.storage.session.set({ [DYNAMIC_MENU_KEY]: next });
+  if (changed) await browser.storage.session.set({ [storageKey]: next });
+}
+
+async function refreshBookmarkFolderMenu(settings) {
+  if (!settings.bookmarkMovesEnabled || !settings.bookmarkFolderSubmenu) return;
+  // Prime the native menu when it is built, then refresh it on next use so
+  // bookmark edits show up without a persistent bookmark change listener.
+  const [folders, stored] = await Promise.all([
+    listBookmarkFolders(settings).catch(() => null),
+    browser.storage.session.get({ [BOOKMARK_FOLDER_MENU_KEY]: {} })
+  ]);
+  const contexts = settings.enablePageContextMenu || settings.bookmarkMenuFirst
+    ? [...TAB_CONTEXT, ...PAGE_CONTEXTS] : TAB_CONTEXT;
+  const items = (folders ?? []).map(folder => ({
+    id: BOOKMARK_FOLDER_PREFIX + folder.id,
+    parentId: "bookmark-existing",
+    title: safeMenuTitle(folder.title || "Unnamed folder"),
+    visible: true,
+    contexts
+  }));
+  await Promise.all([
+    updateDynamicMenuItems(items, stored[BOOKMARK_FOLDER_MENU_KEY], BOOKMARK_FOLDER_MENU_KEY),
+    browser.menus.update("bookmark-no-folders", {
+      visible: !items.length,
+      title: folders ? "No existing folders available" : "Could not read bookmark folders"
+    })
+  ]);
 }
 
 async function updateShownMenu(info, anchor, generation) {
@@ -494,7 +529,10 @@ async function updateShownMenu(info, anchor, generation) {
       getSelectedTabs(anchor), browser.storage.local.get(DEFAULT_SETTINGS)
     ]);
     if (generation !== shownMenu) return;
-    await browser.menus.update("move-to-bookmarks", { enabled: canBookmarkSelection(selected, settings) });
+    await Promise.all([
+      browser.menus.update("move-to-bookmarks", { enabled: canBookmarkSelection(selected, settings) }),
+      refreshBookmarkFolderMenu(settings)
+    ]);
     if (generation === shownMenu) await browser.menus.refresh();
     return;
   }
@@ -590,7 +628,8 @@ async function updateShownMenu(info, anchor, generation) {
     updates.push(["move-to-bookmarks", { enabled: canBookmarkSelection(selected, settings, ignored) }]);
   }
   await Promise.all([
-    updateDestinations(items, stored[DYNAMIC_MENU_KEY]),
+    updateDynamicMenuItems(items, stored[DYNAMIC_MENU_KEY], DYNAMIC_MENU_KEY),
+    refreshBookmarkFolderMenu(settings),
     Promise.all(updates.map(([id, properties]) => browser.menus.update(id, properties)))
   ]);
   if (generation === shownMenu) await browser.menus.refresh();
@@ -646,9 +685,10 @@ async function runAction(action, anchor) {
   if (settings.bookmarkMovesEnabled) {
     if (action === "bookmark-domain") return bookmarkMove(anchor, "domain", null, settings);
     if (action === "bookmark-date") return bookmarkMove(anchor, "date", null, settings);
-    if (action === "bookmark-existing") {
-      // Read folders in the picker. Firefox does not have to build a nested
-      // native submenu while the right-click menu is already open.
+    if (settings.bookmarkFolderSubmenu && action.startsWith(BOOKMARK_FOLDER_PREFIX)) {
+      return bookmarkMove(anchor, "folder", action.slice(BOOKMARK_FOLDER_PREFIX.length), settings);
+    }
+    if (!settings.bookmarkFolderSubmenu && action === "bookmark-existing") {
       return openTool("bookmarks", anchor.incognito, { anchor: anchor.id, source: anchor.windowId, folderOnly: 1 });
     }
   }

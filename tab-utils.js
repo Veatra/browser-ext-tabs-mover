@@ -138,7 +138,7 @@ function openTool(view, incognito, query = {}) {
     ignored: [470, 380],
     duplicates: [820, 690],
     sort: [310, 460],
-    bookmarks: [360, 370],
+    bookmarks: [390, 440],
     confirm: [380, 260]
   };
   const [width, height] = sizes[view];

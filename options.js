@@ -11,6 +11,8 @@ const settingIds = {
   "opt-move-mode": "bulkMoveMode",
   "opt-bookmark-enabled": "bookmarkMovesEnabled",
   "opt-bookmark-first": "bookmarkMenuFirst",
+  "opt-bookmark-submenu": "bookmarkFolderSubmenu",
+  "opt-bookmark-keep-tabs": "bookmarkKeepTabsOpen",
   "opt-bookmark-use-parent": "bookmarkUseParent",
   "opt-bookmark-parent": "bookmarkParentId",
   "opt-bookmark-date": "bookmarkDateFormat"

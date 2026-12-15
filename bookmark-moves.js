@@ -1,8 +1,8 @@
 /*
  * bookmark-moves.js · 1.0.0
  * Resolves bookmark destinations and archives tabs with Firefox's native APIs.
- * The default parent is created on the first write. Each tab is closed only
- * after its URL has been saved or found directly in the destination folder.
+ * The default parent is created on the first write. When the user wants tabs
+ * closed, each URL must first be saved or found directly in the destination.
  */
 
 const BOOKMARK_MENU_ID = "menu________";
@@ -102,6 +102,11 @@ async function archiveTabs(tabs, request, settings) {
         saved.add(original.url);
       }
 
+      if (settings.bookmarkKeepTabsOpen) {
+        moved++;
+        continue;
+      }
+
       // Saving and closing are separate browser calls. If the tab changed during
       // the write, leave its current page open.
       const latest = await browser.tabs.get(original.id);
@@ -113,6 +118,7 @@ async function archiveTabs(tabs, request, settings) {
       failed++;
     }
   }
-  const reasons = failed ? [`Could not save or close ${failed} tabs.`] : [];
+  const failedAction = settings.bookmarkKeepTabsOpen ? "save" : "save or close";
+  const reasons = failed ? [`Could not ${failedAction} ${failed} tabs.`] : [];
   return { moved, reasons };
 }

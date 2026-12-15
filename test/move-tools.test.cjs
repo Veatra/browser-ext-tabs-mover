@@ -247,3 +247,39 @@ test("window nickname migration stays scoped to live windows and clearing remove
   await saveWindowNickname(2, "");
   assert.equal((await getWindowNicknames([{ id: 2 }])).get(2), undefined);
 });
+
+test("keeping tabs open saves bookmarks without removing the tabs", async () => {
+  const tab = makeTab(1, "https://docs.test/");
+  const folder = { id: "archive", type: "folder", title: "Archive" };
+  const saved = [];
+  const closed = [];
+  const { archiveTabs } = testContext({
+    bookmarks: {
+      async getChildren(id) { return id === "menu________" ? [folder] : []; },
+      async create(bookmark) { saved.push(bookmark.url); }
+    },
+    tabs: {
+      async get() { return tab; },
+      async remove(id) { closed.push(id); }
+    }
+  });
+  const result = await archiveTabs([tab], { mode: "folder", folderId: folder.id }, {
+    bookmarkMovesEnabled: true, bookmarkUseParent: false, bookmarkKeepTabsOpen: true
+  });
+  assert.equal(result.moved, 1);
+  assert.deepEqual(saved, [tab.url]);
+  assert.deepEqual(closed, []);
+});
+
+test("bookmark confirmation cannot close tabs after the keep-open setting changes", async () => {
+  const { prepareMove, resolveConfirmation, opened, local } = testContext();
+  Object.assign(local, { bulkMoveLimit: 1, bulkMoveMode: "confirm", bookmarkKeepTabsOpen: true });
+  const request = { type: "bookmark", mode: "folder", folderId: "archive", incognito: false, bulk: true };
+  const tabs = [makeTab(1, "https://one.test/"), makeTab(2, "https://two.test/")];
+  const pending = await prepareMove(request, tabs, local);
+  assert.equal(pending.pending, true);
+  const token = new URL(opened[0].url).searchParams.get("token");
+  assert.equal((await resolveConfirmation(false, token, "details")).keepTabsOpen, true);
+  local.bookmarkKeepTabsOpen = false;
+  assert.match((await resolveConfirmation(false, token, "confirm")).message, /Keep tabs open setting changed/);
+});
