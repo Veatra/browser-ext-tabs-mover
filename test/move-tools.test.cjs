@@ -144,6 +144,12 @@ test("duplicate picking compares exact URLs and keeps one copy even in all mode"
   assert.equal(pickDuplicateTabs(set, "newest", "one")[0].id, 2);
   assert.deepEqual(pickDuplicateTabs(set, "first", "all").map(tab => tab.id), [1, 2]);
   assert.deepEqual(pickDuplicateTabs(set, "oldest", "all").map(tab => tab.id), [3, 1]);
+  const tied = groupDuplicateTabs([
+    makeTab(7, url, { windowId: 2, lastAccessed: 20 }),
+    makeTab(6, url, { lastAccessed: 20 })
+  ]).get("docs.test");
+  assert.equal(pickDuplicateTabs(tied, "oldest", "one")[0].id, 6);
+  assert.equal(pickDuplicateTabs(tied, "newest", "one")[0].id, 7);
 
   const { prepareMove, plans } = testContext();
   const request = { type: "window", targetId: 2, incognito: false, bulk: true };

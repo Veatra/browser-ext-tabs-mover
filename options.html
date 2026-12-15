@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tab Mover</title>
+  <title>Tab Mover &amp; Organizer</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -82,7 +82,7 @@
 
     .advanced-settings {
       display: grid;
-      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
       align-items: start;
       gap: 6px;
       margin-top: 6px;
@@ -115,17 +115,6 @@
       <label class="setting">Show Group Selected Tabs by Site<input type="checkbox" id="opt-group-site"></label>
     </div>
     <div class="advanced-settings">
-      <details class="settings-list bulk-settings">
-        <summary>Bulk move limit</summary>
-        <label class="setting">Maximum tabs<input id="opt-move-limit" type="number" min="1" step="1"></label>
-        <label class="setting">Above the limit
-          <select id="opt-move-mode">
-            <option value="ignore">Ignore limit</option>
-            <option value="confirm">Ask before moving</option>
-            <option value="limit">Move up to the limit</option>
-          </select>
-        </label>
-      </details>
       <details class="settings-list" id="bookmark-settings">
         <summary>Bookmarks</summary>
         <label class="setting">Enable bookmark moves<input type="checkbox" id="opt-bookmark-enabled"></label>
@@ -140,6 +129,17 @@
         <label class="setting">Date folder format<input id="opt-bookmark-date" type="text" maxlength="64"
           aria-describedby="date-format-hint"></label>
         <p class="hint" id="date-format-hint">Use yyyy, mm and dd, for example dd.mm.yyyy.</p>
+      </details>
+      <details class="settings-list bulk-settings">
+        <summary>Bulk move limit</summary>
+        <label class="setting">Maximum tabs<input id="opt-move-limit" type="number" min="1" step="1"></label>
+        <label class="setting">Above the limit
+          <select id="opt-move-mode">
+            <option value="ignore">Ignore limit</option>
+            <option value="confirm">Ask before moving</option>
+            <option value="limit">Move up to the limit</option>
+          </select>
+        </label>
       </details>
     </div>
     <p class="status" id="save-status" role="status"></p>

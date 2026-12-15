@@ -18,7 +18,8 @@ function getHostname(url) {
 function getBaseDomain(hostname) {
   const parts = hostname.split(".");
   if (parts.length <= 2 || /^(?:\d{1,3}\.){3}\d{1,3}$/.test(hostname)) return hostname;
-  const [suffix, secondLevel] = parts.slice(-2).reverse();
+  const suffix = parts.at(-1);
+  const secondLevel = parts.at(-2);
   return parts.slice(suffix.length === 2 && secondLevel.length <= 3 ? -3 : -2).join(".");
 }
 
@@ -120,7 +121,8 @@ function matchesWildcard(text, parts) {
 
   // Match literal pieces in order to avoid regex backtracking on user-entered rules.
   let start = prefix.length;
-  for (const piece of parts.slice(1, -1)) {
+  for (let part = 1; part < parts.length - 1; part++) {
+    const piece = parts[part];
     const index = text.indexOf(piece, start);
     if (index < 0 || index + piece.length > end) return false;
     start = index + piece.length;

@@ -1,4 +1,4 @@
-# Native Tab Suspender & Mover
+# Tab Mover & Organizer
 
 A Firefox extension for organizing tabs across windows, unloading tabs to free memory, and saving batches of tabs to bookmarks. Use the tab right-click menu for window and tab actions, or open the toolbar popup for settings, undo, and tools that work across windows.
 
@@ -27,6 +27,8 @@ The package on [GitHub Releases](https://github.com/Veatra/browser-ext-tabs-move
 1. Download the `-unsigned.xpi` file from the release’s **Assets**.
 2. Open `about:debugging#/runtime/this-firefox`.
 3. Click **Load Temporary Add-on**, then select the downloaded `.xpi`.
+
+Firefox treats builds with the new extension ID as a separate add-on. Settings and window nicknames saved under the former ID stay with that installation.
 
 Firefox removes temporary add-ons when it restarts. Pin the extension from Firefox’s Extensions menu for quick access to the toolbar popup.
 

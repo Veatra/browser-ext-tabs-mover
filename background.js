@@ -56,7 +56,7 @@ async function reportMove(settings, message) {
     await browser.notifications.create({
       type: "basic",
       iconUrl: browser.runtime.getURL("icons/tab-mover-48.png"),
-      title: "Native Tab Suspender & Mover",
+      title: browser.runtime.getManifest().name,
       message
     });
   } catch (error) {
